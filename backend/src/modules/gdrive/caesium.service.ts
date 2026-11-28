@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
+import sharp from 'sharp';
 import { query } from '../../config/db';
 import { logger } from '../../utils/logger';
 
@@ -36,7 +37,8 @@ const SETTINGS_KEY = 'gdrive_caesium_default_config';
 export function buildCaesiumArgs(
   config: Partial<CaesiumConfig>,
   tempDir: string,
-  inputFilePath: string
+  inputFilePath: string,
+  sourceDimensions?: { width: number; height: number; orientation?: number }
 ): string[] {
   const args: string[] = [];
 
@@ -50,14 +52,35 @@ export function buildCaesiumArgs(
     args.push('-q', String(quality));
   }
 
+  const maxWidth = Number(config.width) > 0 ? Math.round(Number(config.width)) : null;
+  const maxHeight = Number(config.height) > 0 ? Math.round(Number(config.height)) : null;
   let hasResizeLimit = false;
-  if (config.width && Number(config.width) > 0) {
-    args.push('--width', String(Math.round(Number(config.width))));
-    hasResizeLimit = true;
-  }
 
-  if (config.height && Number(config.height) > 0) {
-    args.push('--height', String(Math.round(Number(config.height))));
+  if (maxWidth && maxHeight) {
+    if (maxWidth === maxHeight) {
+      args.push('--long-edge', String(maxWidth));
+    } else {
+      if (!sourceDimensions?.width || !sourceDimensions.height) {
+        throw new Error('Source dimensions are required for unequal Caesium width and height limits');
+      }
+
+      const swapsOrientation = [5, 6, 7, 8].includes(sourceDimensions.orientation || 0);
+      const sourceWidth = swapsOrientation ? sourceDimensions.height : sourceDimensions.width;
+      const sourceHeight = swapsOrientation ? sourceDimensions.width : sourceDimensions.height;
+      const widthScale = maxWidth / sourceWidth;
+      const heightScale = maxHeight / sourceHeight;
+      if (widthScale <= heightScale) {
+        args.push('--width', String(maxWidth));
+      } else {
+        args.push('--height', String(maxHeight));
+      }
+    }
+    hasResizeLimit = true;
+  } else if (maxWidth) {
+    args.push('--width', String(maxWidth));
+    hasResizeLimit = true;
+  } else if (maxHeight) {
+    args.push('--height', String(maxHeight));
     hasResizeLimit = true;
   }
 
@@ -203,6 +226,20 @@ export class CaesiumService {
     const bin = this.getBinaryPath();
     const originalStats = fs.statSync(inputFilePath);
     const fileName = path.basename(inputFilePath);
+    const maxWidth = Number(config.width);
+    const maxHeight = Number(config.height);
+    let sourceDimensions: { width: number; height: number; orientation?: number } | undefined;
+    if (maxWidth > 0 && maxHeight > 0 && Math.round(maxWidth) !== Math.round(maxHeight)) {
+      const metadata = await sharp(inputFilePath).metadata();
+      if (!metadata.width || !metadata.height) {
+        throw new Error(`Could not read image dimensions for Caesium resize: ${inputFilePath}`);
+      }
+      sourceDimensions = {
+        width: metadata.width,
+        height: metadata.height,
+        orientation: metadata.orientation
+      };
+    }
 
     // Create unique temporary output directory
     const tempDir = path.join(os.tmpdir(), `caesium_${crypto.randomUUID()}`);
@@ -210,7 +247,7 @@ export class CaesiumService {
 
     const expectedOutputFile = path.join(tempDir, fileName);
 
-    const args = buildCaesiumArgs(config, tempDir, inputFilePath);
+    const args = buildCaesiumArgs(config, tempDir, inputFilePath, sourceDimensions);
 
     try {
       await execFileAsync(bin, args, { timeout: 60000 });
