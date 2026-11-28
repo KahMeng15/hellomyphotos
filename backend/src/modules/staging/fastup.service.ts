@@ -13,12 +13,11 @@ import { smartSearchQueue } from '../../queue/smartSearchQueue';
 import { faceDetectionQueue } from '../../queue/faceDetectionQueue';
 
 /**
- * Computes a SHA-256 hash for secure at-rest token storage and constant-time-like lookup.
- * CodeQL: Note that this is an API secret/token hash for fast constant-time lookup, not a user password.
+ * Computes a key-derived hash for secure at-rest token storage and lookup.
  */
 export function hashToken(token: string): string {
-  // Using HMAC-SHA256 with an internal key prevents generic unsalted dictionary attacks
-  return crypto.createHmac('sha256', process.env.SESSION_SECRET || 'fastup_token_salt').update(token.trim()).digest('hex');
+  const salt = process.env.SESSION_SECRET || 'fastup_token_salt';
+  return crypto.scryptSync(token.trim(), salt, 32).toString('hex');
 }
 
 export interface PredefinedSettings {

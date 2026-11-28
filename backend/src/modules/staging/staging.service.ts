@@ -21,6 +21,15 @@ export function isRawFile(fileName: string): boolean {
   return RAW_EXTENSIONS.has(ext);
 }
 
+function cleanFolderPathValue(folderPath: string): string {
+  const normalized = (folderPath || '').trim().replace(/\\/g, '/');
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === '/') start++;
+  while (end > start && normalized[end - 1] === '/') end--;
+  return normalized.slice(start, end);
+}
+
 export function sanitizeSessionId(sessionId: string): string {
   if (!sessionId) return '';
   return sessionId
@@ -233,8 +242,16 @@ export class StagingService {
    */
   private static async readAndAuthorizeChunkMeta(uploadId: string, photographer?: any) {
     if (!/^[a-f0-9]{32}$/.test(uploadId)) throw new Error('Invalid uploadId');
-    const chunkDir = path.join(STAGING_ROOT, '.chunks', uploadId);
-    const metaRaw = await fs.promises.readFile(path.join(chunkDir, 'meta.json'), 'utf8').catch(() => null);
+    const chunksRoot = path.resolve(STAGING_ROOT, '.chunks');
+    const chunkDir = path.resolve(chunksRoot, uploadId);
+    if (!chunkDir.startsWith(chunksRoot + path.sep)) {
+      throw new Error('Invalid uploadId');
+    }
+    const metaPath = path.resolve(chunkDir, 'meta.json');
+    if (!metaPath.startsWith(chunkDir + path.sep)) {
+      throw new Error('Invalid meta path');
+    }
+    const metaRaw = await fs.promises.readFile(metaPath, 'utf8').catch(() => null);
     if (!metaRaw) throw new Error('Upload session not found or expired');
     const meta = JSON.parse(metaRaw);
     if (photographer && !ScopeSecurity.isPathAllowed(meta.sessionId, photographer.scopes)) {
@@ -249,9 +266,16 @@ export class StagingService {
   static async saveUploadChunk(uploadId: string, chunkIndex: number, streamOrBuffer: NodeJS.ReadableStream | Buffer, photographer?: any) {
     if (!Number.isInteger(chunkIndex) || chunkIndex < 0) throw new Error('Invalid chunkIndex');
     const { chunkDir } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+    const chunksRoot = path.resolve(STAGING_ROOT, '.chunks');
+    if (!chunkDir.startsWith(chunksRoot + path.sep)) {
+      throw new Error('Invalid chunk directory');
+    }
 
-    const partPath = path.join(chunkDir, `.chunk_${chunkIndex}.part-${crypto.randomBytes(4).toString('hex')}`);
-    const finalChunkPath = path.join(chunkDir, `chunk_${chunkIndex}`);
+    const partPath = path.resolve(chunkDir, `.chunk_${chunkIndex}.part-${crypto.randomBytes(4).toString('hex')}`);
+    const finalChunkPath = path.resolve(chunkDir, `chunk_${chunkIndex}`);
+    if (!partPath.startsWith(chunkDir + path.sep) || !finalChunkPath.startsWith(chunkDir + path.sep)) {
+      throw new Error('Invalid chunk path');
+    }
 
     try {
       if (Buffer.isBuffer(streamOrBuffer)) {
@@ -277,6 +301,10 @@ export class StagingService {
    */
   static async getChunkedUploadStatus(uploadId: string, photographer?: any) {
     const { chunkDir, meta } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+    const chunksRoot = path.resolve(STAGING_ROOT, '.chunks');
+    if (!chunkDir.startsWith(chunksRoot + path.sep)) {
+      throw new Error('Invalid chunk directory');
+    }
 
     const entries = await fs.promises.readdir(chunkDir, { withFileTypes: true }).catch(() => []);
     const receivedChunks: number[] = [];
@@ -286,7 +314,9 @@ export class StagingService {
       if (entry.isFile() && entry.name.startsWith('chunk_')) {
         const idx = Number(entry.name.slice(6));
         if (Number.isInteger(idx) && idx >= 0) {
-          const st = await fs.promises.stat(path.join(chunkDir, entry.name)).catch(() => null);
+          const entryPath = path.resolve(chunkDir, path.basename(entry.name));
+          if (!entryPath.startsWith(chunkDir + path.sep)) continue;
+          const st = await fs.promises.stat(entryPath).catch(() => null);
           if (st && st.size > 0) {
             receivedChunks.push(idx);
             uploadedBytes += st.size;
@@ -311,6 +341,10 @@ export class StagingService {
    */
   static async completeChunkedUpload(uploadId: string, photographer?: any): Promise<StagingUploadResult> {
     const { chunkDir, meta } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+    const chunksRoot = path.resolve(STAGING_ROOT, '.chunks');
+    if (!chunkDir.startsWith(chunksRoot + path.sep)) {
+      throw new Error('Invalid chunk directory');
+    }
 
     const status = await this.getChunkedUploadStatus(uploadId, photographer);
     if (status.receivedChunks.length === 0) {
@@ -336,7 +370,10 @@ export class StagingService {
       const ws = fs.createWriteStream(tempPartPath);
       try {
         for (const idx of status.receivedChunks) {
-          const chunkPath = path.join(chunkDir, `chunk_${idx}`);
+          const chunkPath = path.resolve(chunkDir, `chunk_${idx}`);
+          if (!chunkPath.startsWith(chunkDir + path.sep)) {
+            throw new Error('Invalid chunk path');
+          }
           await new Promise<void>((resolve, reject) => {
             const rs = fs.createReadStream(chunkPath);
             rs.on('error', reject);
@@ -1079,7 +1116,7 @@ export class StagingService {
    * Calculates sharpness and face clarity scores to pick the best hero shot automatically.
    */
   static async evaluateBurstsForFolder(folderPath: string): Promise<void> {
-    const cleanFolderPath = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    const cleanFolderPath = cleanFolderPathValue(folderPath);
     if (!cleanFolderPath) return;
 
     // Fetch all photos in this folder along with visual search embeddings
@@ -1206,11 +1243,19 @@ export class StagingService {
 
         // 1. Focus sharpness using Laplacian variance on preview / 480p thumbnail
         try {
+          const cacheRootPrefix = path.resolve(CACHE_ROOT) + path.sep;
+          const mediaRootPrefix = path.resolve(MEDIA_ROOT) + path.sep;
+          const stagingRootPrefix = path.resolve(STAGING_ROOT) + path.sep;
           const safePhotoId = path.basename(photo.id);
           const thumb480 = path.resolve(CACHE_ROOT, '480p', `${safePhotoId}.webp`);
-          const fullPath = resolveMediaFullPath(photo.folder_path || cleanFolderPath, photo.file_name);
-          const safeThumb = (thumb480.startsWith(path.resolve(CACHE_ROOT)) && fs.existsSync(thumb480)) ? thumb480 : null;
-          const safeMedia = ((fullPath.startsWith(path.resolve(MEDIA_ROOT)) || fullPath.startsWith(path.resolve(STAGING_ROOT))) && fs.existsSync(fullPath)) ? fullPath : null;
+          const fullPath = path.resolve(resolveMediaFullPath(photo.folder_path || cleanFolderPath, photo.file_name));
+          const safeThumb = (thumb480.startsWith(cacheRootPrefix) && fs.existsSync(thumb480)) ? thumb480 : null;
+          let safeMedia: string | null = null;
+          if (fullPath.startsWith(mediaRootPrefix)) {
+            if (fs.existsSync(fullPath)) safeMedia = fullPath;
+          } else if (fullPath.startsWith(stagingRootPrefix)) {
+            if (fs.existsSync(fullPath)) safeMedia = fullPath;
+          }
           const targetToAnalyze = safeThumb || safeMedia;
 
           if (targetToAnalyze) {
@@ -1300,7 +1345,7 @@ export class StagingService {
    * Evaluate burst sequences for all subfolders under a root folder recursively.
    */
   static async evaluateBurstsRecursively(folderPath: string): Promise<void> {
-    const cleanFolder = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    const cleanFolder = cleanFolderPathValue(folderPath);
     const folderRes = await query(
       `SELECT DISTINCT folder_path FROM media_files WHERE folder_path = $1 OR folder_path LIKE $2`,
       [cleanFolder, `${cleanFolder}/%`]
