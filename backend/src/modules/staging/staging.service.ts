@@ -109,6 +109,7 @@ export interface StagingSessionShare {
   allowDownloadImages: boolean;
   allowDownloadFolder: boolean;
   watermarkEnabled: boolean;
+  onlyFavorites?: boolean;
   createdAt: string;
 }
 
@@ -670,7 +671,7 @@ export class StagingService {
     // 3. Query shared_folders in DB for active share tokens
     const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');
     const sharesRes = await query(`
-      SELECT id, folder_path, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled, created_at
+      SELECT id, folder_path, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled, only_favorites, created_at
       FROM shared_folders
       WHERE (folder_path LIKE 'staging/%' OR folder_path = ANY($1::text[])) AND is_active = true
       ORDER BY created_at DESC
@@ -691,6 +692,7 @@ export class StagingService {
           allowDownloadImages: s.allow_download_images,
           allowDownloadFolder: s.allow_download_folder,
           watermarkEnabled: s.watermark_enabled,
+          onlyFavorites: Boolean(s.only_favorites),
           createdAt: new Date(s.created_at).toISOString()
         });
       }
