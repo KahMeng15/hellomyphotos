@@ -136,8 +136,10 @@ export async function runTier3Tests(): Promise<{ passed: number; failed: number;
       body: JSON.stringify({ password: 'SecureSharePassword123!' })
     });
     if (!unlockRes.ok) throw new Error(`Share unlock failed with ${unlockRes.status}`);
-    const setCookieHeader = unlockRes.headers.get('set-cookie') || '';
-    const shareCookie = setCookieHeader.split(';')[0];
+    const setCookies = typeof unlockRes.headers.getSetCookie === 'function'
+      ? unlockRes.headers.getSetCookie()
+      : (unlockRes.headers.get('set-cookie') ? [unlockRes.headers.get('set-cookie')!] : []);
+    const shareCookie = setCookies.map(c => c.split(';')[0]).join('; ');
     if (!shareCookie) throw new Error('Share unlock did not set an unlock cookie');
 
     // 2c. Fetch unlocked share metadata: should indicate password protection and permission flags
