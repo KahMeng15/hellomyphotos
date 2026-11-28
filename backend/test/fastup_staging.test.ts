@@ -1,10 +1,17 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ScopeSecurity } from '../src/modules/staging/fastup.service';
 import { StagingService, sanitizeSessionId } from '../src/modules/staging/staging.service';
 import { STAGING_ROOT } from '../src/utils/mediaPath';
+import { pool } from '../src/config/db';
+import { redis } from '../src/config/redis';
+
+after(async () => {
+  await pool.end().catch(() => {});
+  redis.disconnect();
+});
 
 test('ScopeSecurity normalizes paths and prevents traversal', () => {
   assert.equal(ScopeSecurity.normalizePath('/Wedding_2026\\Day1/../Day2/'), 'Wedding_2026/Day1/Day2');
