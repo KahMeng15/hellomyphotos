@@ -267,8 +267,12 @@ export async function stagingRoutes(fastify: FastifyInstance) {
       showHiddenAlternates,
       allowHeroSelection,
       defaultStagingView,
-      allowFavorites
+      allowFavorites,
+      onlyFavorites,
+      only_favorites
     } = rawBody;
+
+    const finalOnlyFavorites = Boolean(onlyFavorites ?? only_favorites);
 
     if (!sessionId) {
       return reply.status(400).send({ error: 'sessionId is required' });
@@ -295,7 +299,8 @@ export async function stagingRoutes(fastify: FastifyInstance) {
         showHiddenAlternates,
         allowHeroSelection,
         defaultStagingView,
-        allowFavorites: allowFavorites ?? true
+        allowFavorites: allowFavorites ?? true,
+        onlyFavorites: finalOnlyFavorites
       });
 
       return reply.send({
@@ -519,7 +524,7 @@ export async function stagingRoutes(fastify: FastifyInstance) {
 
     const sharesRes = await query(
       `SELECT id, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled,
-              allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, created_at
+              allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, only_favorites, created_at
        FROM shared_folders
        WHERE (folder_path = $1 OR folder_path LIKE $2 OR folder_path = $3 OR folder_path LIKE $4) AND is_active = true
        ORDER BY created_at DESC`,
@@ -544,6 +549,8 @@ export async function stagingRoutes(fastify: FastifyInstance) {
       allowHeroSelection: s.allow_hero_selection,
       defaultStagingView: s.default_staging_view || 'all',
       allowFavorites: s.allow_favorites ?? true,
+      onlyFavorites: Boolean(s.only_favorites),
+      only_favorites: Boolean(s.only_favorites),
       createdAt: new Date(s.created_at).toISOString()
     }));
 

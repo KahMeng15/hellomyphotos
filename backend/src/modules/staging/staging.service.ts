@@ -366,6 +366,7 @@ export class StagingService {
       allowHeroSelection?: boolean;
       defaultStagingView?: string;
       allowFavorites?: boolean;
+      onlyFavorites?: boolean;
     } = {}
   ): Promise<{ shareToken: string; shareUrl: string; folderPath: string; sessionId: string; mediaId?: string | null; expiresAt: string | null }> {
     const safeSessionId = sanitizeSessionId(sessionId);
@@ -387,21 +388,23 @@ export class StagingService {
       throw new Error(`Staging session '${safeSessionId}' not found or has no photos`);
     }
 
-    // Check if an active share link already exists (either for specific mediaId or for folder)
+    const targetOnlyFavorites = Boolean(options.onlyFavorites);
+
+    // Check if an active share link already exists (matching folder/mediaId AND only_favorites mode)
     const existingShare = options.mediaId
       ? await query(
           `SELECT id, share_token, expires_at 
            FROM shared_folders 
-           WHERE media_id = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())
+           WHERE media_id = $1 AND is_active = true AND only_favorites = $2 AND (expires_at IS NULL OR expires_at > NOW())
            ORDER BY created_at DESC LIMIT 1`,
-          [options.mediaId]
+          [options.mediaId, targetOnlyFavorites]
         )
       : await query(
           `SELECT id, share_token, expires_at 
            FROM shared_folders 
-           WHERE (folder_path = $1 OR folder_path = $2) AND media_id IS NULL AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())
+           WHERE (folder_path = $1 OR folder_path = $2) AND media_id IS NULL AND is_active = true AND only_favorites = $3 AND (expires_at IS NULL OR expires_at > NOW())
            ORDER BY created_at DESC LIMIT 1`,
-          [folderPath, `staging/${safeSessionId}`]
+          [folderPath, `staging/${safeSessionId}`, targetOnlyFavorites]
         );
 
     let shareToken: string;
@@ -442,9 +445,9 @@ export class StagingService {
 
       await query(
         `INSERT INTO shared_folders 
-         (folder_path, media_id, share_token, allow_download_images, allow_download_folder, watermark_enabled, watermark_template_id, expires_at, created_by, is_active, allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $11, $12, $13, $14)`,
-        [folderPath, options.mediaId || null, shareToken, allowImages, allowFolder, watermark, options.watermarkTemplateId || null, finalExpiresAt, createdBy, allowViewModeToggle, showHiddenAlternates, allowHeroSelection, defaultStagingView, allowFavorites]
+         (folder_path, media_id, share_token, allow_download_images, allow_download_folder, watermark_enabled, watermark_template_id, expires_at, created_by, is_active, allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, only_favorites)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, $11, $12, $13, $14, $15)`,
+        [folderPath, options.mediaId || null, shareToken, allowImages, allowFolder, watermark, options.watermarkTemplateId || null, finalExpiresAt, createdBy, allowViewModeToggle, showHiddenAlternates, allowHeroSelection, defaultStagingView, allowFavorites, targetOnlyFavorites]
       );
 
       invalidateShareCache(shareToken);
