@@ -31,6 +31,34 @@ function isSharePasswordUnlocked(share: any, token: string, request: FastifyRequ
   return request.cookies[`sp_${token}`] === expectedSig;
 }
 
+function getShareCookieOptions(request: FastifyRequest, maxAge: number) {
+  const forwardedProto = (request.headers['x-forwarded-proto'] || '').toString().split(',')[0].trim().toLowerCase();
+  const isHttps = request.protocol === 'https' || forwardedProto === 'https';
+
+  const rawHost = (request.headers['x-forwarded-host'] || request.headers.host || '').toString().split(',')[0].trim().toLowerCase();
+  const reqHostname = rawHost.split(':')[0];
+
+  const APP_DOMAIN = process.env.APP_DOMAIN || '';
+  let cookieDomain: string | undefined = undefined;
+  if (APP_DOMAIN && reqHostname && reqHostname !== 'localhost' && reqHostname !== '127.0.0.1') {
+    try {
+      const hn = new URL(APP_DOMAIN).hostname.toLowerCase();
+      if (hn !== 'localhost' && hn !== '127.0.0.1' && (reqHostname === hn || reqHostname.endsWith(`.${hn}`))) {
+        cookieDomain = hn;
+      }
+    } catch {}
+  }
+
+  return {
+    path: '/',
+    httpOnly: true,
+    secure: isHttps,
+    sameSite: 'lax' as const,
+    domain: cookieDomain,
+    maxAge
+  };
+}
+
 async function getShareLockoutStatus(token: string, ip: string) {
   const redisKey = `login_attempts:share:${token}:${ip}`;
 
@@ -208,25 +236,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
         return reply.status(403).send({ error: 'Security verification failed' });
       }
       
-      const APP_DOMAIN = process.env.APP_DOMAIN || '';
-      let cookieDomain = undefined;
-      if (APP_DOMAIN) {
-        try {
-          const hn = new URL(APP_DOMAIN).hostname;
-          if (hn !== 'localhost' && hn !== '127.0.0.1') {
-            cookieDomain = hn;
-          }
-        } catch(e){}
-      }
-      
-      reply.setCookie(`ts_${token}`, '1', {
-        path: '/',
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        domain: cookieDomain,
-        maxAge: 3600 // 1 hour
-      });
+      reply.setCookie(`ts_${token}`, '1', getShareCookieOptions(request, 3600));
 
       return reply.send({ success: true });
     } catch (err) {
@@ -383,37 +393,14 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       await redis.del(lockout.redisKey);
     }
 
-    const APP_DOMAIN = process.env.APP_DOMAIN || '';
-    let cookieDomain = undefined;
-    if (APP_DOMAIN) {
-      try {
-        const hn = new URL(APP_DOMAIN).hostname;
-        if (hn !== 'localhost' && hn !== '127.0.0.1') {
-          cookieDomain = hn;
-        }
-      } catch(e){}
-    }
+    const cookieOpts = getShareCookieOptions(request, 7 * 86400);
 
     if (share.password_hash) {
       const sig = getSharePasswordSig(token, share.password_hash);
-      reply.setCookie(`sp_${token}`, sig, {
-        path: '/',
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        domain: cookieDomain,
-        maxAge: 7 * 86400 // 7 days
-      });
+      reply.setCookie(`sp_${token}`, sig, cookieOpts);
     }
 
-    reply.setCookie(`ts_${token}`, '1', {
-      path: '/',
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      domain: cookieDomain,
-      maxAge: 7 * 86400
-    });
+    reply.setCookie(`ts_${token}`, '1', cookieOpts);
 
     AnalyticsService.logVisit({
       actionType: 'unlocked_share',
@@ -428,29 +415,16 @@ export async function sharesRoutes(fastify: FastifyInstance) {
 
   const handleShareExit = async (request: FastifyRequest, reply: FastifyReply) => {
     const { token } = request.params as any;
-    const APP_DOMAIN = process.env.APP_DOMAIN || '';
-    let cookieDomain: string | undefined = undefined;
-    if (APP_DOMAIN) {
-      try {
-        const hn = new URL(APP_DOMAIN).hostname;
-        if (hn !== 'localhost' && hn !== '127.0.0.1') {
-          cookieDomain = hn;
-        }
-      } catch(e){}
-    }
+    const baseOpts = getShareCookieOptions(request, 0);
     const clearOpts = {
-      path: '/',
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax' as const,
-      maxAge: 0,
+      ...baseOpts,
       expires: new Date(0)
     };
-    if (cookieDomain) {
-      reply.setCookie(`sp_${token}`, '', { ...clearOpts, domain: cookieDomain });
-      reply.clearCookie(`sp_${token}`, { path: '/', domain: cookieDomain });
+    if (baseOpts.domain) {
+      reply.setCookie(`sp_${token}`, '', clearOpts);
+      reply.clearCookie(`sp_${token}`, { path: '/', domain: baseOpts.domain });
     }
-    reply.setCookie(`sp_${token}`, '', clearOpts);
+    reply.setCookie(`sp_${token}`, '', { ...clearOpts, domain: undefined });
     reply.clearCookie(`sp_${token}`, { path: '/' });
 
     if (request.method === 'GET') {
@@ -574,7 +548,8 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     if (share.media_id) {
       if (subPath) return reply.status(404).send({ error: 'Not a folder share' });
       const fileRes = await query(`SELECT * FROM media_files WHERE id = $1`, [share.media_id]);
-      return reply.send({ share, files: fileRes.rows, folderCoverId: null, defaultShareViewMode: 'small-fit', defaultShareSortMode: 'oldest', defaultShareFolderViewMode: 'small-grid' });
+      const resolvedFolderPath = fileRes.rows[0]?.folder_path || share.folder_path || '';
+      return reply.send({ share, files: fileRes.rows, folderCoverId: null, folderPath: resolvedFolderPath, baseFolderPath: share.folder_path || resolvedFolderPath, defaultShareViewMode: 'small-fit', defaultShareSortMode: 'oldest', defaultShareFolderViewMode: 'small-grid' });
     }
 
     // Person-scoped share: return all media for this person

@@ -407,10 +407,16 @@ export async function stagingRoutes(fastify: FastifyInstance) {
       defaultStagingView,
       allowFavorites,
       onlyFavorites,
-      only_favorites
+      only_favorites,
+      forceNew,
+      force_new,
+      createNew,
+      label,
+      photographerName
     } = rawBody;
 
     const finalOnlyFavorites = Boolean(onlyFavorites ?? only_favorites);
+    const finalForceNew = Boolean(forceNew ?? force_new ?? createNew);
 
     if (!sessionId) {
       return reply.status(400).send({ error: 'sessionId is required' });
@@ -423,6 +429,13 @@ export async function stagingRoutes(fastify: FastifyInstance) {
         error: `Forbidden: Cannot create share link for '${cleanSessionId}'. Outside allowed scope: ${photog.scopes.join(', ')}`
       });
     }
+
+    const effectivePhotogName = (photog?.photographer_name || photographerName || '').trim();
+    const resolvedLabel = (typeof label === 'string' && label.trim())
+      ? label.trim()
+      : (effectivePhotogName
+          ? `Created by ${effectivePhotogName} (FastUp)`
+          : (rawBody.source === 'fastup' ? 'Created by FastUp' : null));
 
     try {
       const share = await StagingService.createShare(cleanSessionId, {
@@ -438,7 +451,9 @@ export async function stagingRoutes(fastify: FastifyInstance) {
         allowHeroSelection,
         defaultStagingView,
         allowFavorites: allowFavorites ?? true,
-        onlyFavorites: finalOnlyFavorites
+        onlyFavorites: finalOnlyFavorites,
+        forceNew: finalForceNew,
+        label: resolvedLabel
       });
 
       return reply.send({
@@ -666,17 +681,23 @@ export async function stagingRoutes(fastify: FastifyInstance) {
     );
 
     const sharesRes = await query(
-      `SELECT id, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled,
-              allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, only_favorites, created_at
+      `SELECT id, folder_path, media_id, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled,
+              allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, only_favorites, label, created_at
        FROM shared_folders
-       WHERE (folder_path = $1 OR folder_path LIKE $2 ESCAPE '\\' OR folder_path = $3 OR folder_path LIKE $4 ESCAPE '\\') AND is_active = true
+       WHERE (folder_path = $1 OR folder_path = $2)
+         AND media_id IS NULL
+         AND person_id IS NULL
+         AND is_active = true
+         AND (expires_at IS NULL OR expires_at > NOW())
        ORDER BY created_at DESC`,
-      [folderPath, `${escapedFolder}/%`, legacyPath, `${escapedLegacy}/%`]
+      [folderPath, legacyPath]
     );
 
     const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');
     const shares = sharesRes.rows.map(s => ({
       id: s.id,
+      folderPath: s.folder_path,
+      mediaId: s.media_id || null,
       shareToken: s.share_token,
       share_token: s.share_token,
       shareUrl: appDomain ? `${appDomain}/share/${s.share_token}` : `/share/${s.share_token}`,
@@ -694,6 +715,7 @@ export async function stagingRoutes(fastify: FastifyInstance) {
       allowFavorites: s.allow_favorites ?? true,
       onlyFavorites: Boolean(s.only_favorites),
       only_favorites: Boolean(s.only_favorites),
+      label: s.label || null,
       createdAt: new Date(s.created_at).toISOString()
     }));
 
