@@ -88,6 +88,23 @@ export async function gdriveRoutes(fastify: FastifyInstance) {
       }
     });
 
+    // Get storage quota for a connected Google Account
+    folderScope.get<{
+      Params: { accountId: string }
+    }>('/api/gdrive/accounts/:accountId/quota', async (request, reply) => {
+      const { accountId } = request.params;
+      if (!accountId) {
+        return reply.status(400).send({ error: 'accountId is required' });
+      }
+      try {
+        const quota = await GDriveService.getStorageQuota(accountId);
+        return reply.send({ quota });
+      } catch (err: any) {
+        logger.error(`[GDrive] Failed to fetch storage quota for account ${accountId}:`, err);
+        return reply.status(500).send({ error: err.message });
+      }
+    });
+
     // Get Caesium settings and availability
     folderScope.get('/api/gdrive/caesium-settings', async (_request: FastifyRequest, reply: FastifyReply) => {
       try {

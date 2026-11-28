@@ -173,6 +173,51 @@ export class GDriveService {
   }
 
   /**
+   * Get storage quota details for a connected Google account.
+   */
+  static async getStorageQuota(accountId: string): Promise<{
+    limit?: number; // Total quota in bytes (undefined if unlimited/pooled)
+    usage: number; // Used storage across Drive, Gmail, Photos in bytes
+    usageInDrive: number; // Used storage in Drive in bytes
+    usageInDriveTrash: number;
+    freeSpace?: number; // Available storage in bytes (undefined if limit is undefined)
+    user?: {
+      displayName?: string;
+      emailAddress?: string;
+    };
+  }> {
+    const { client } = await this.getAuthenticatedClient(accountId);
+    const drive = google.drive({ version: 'v3', auth: client });
+
+    const aboutRes = await drive.about.get({
+      fields: 'storageQuota,user'
+    });
+
+    const quota = aboutRes.data.storageQuota || {};
+    const limit = quota.limit ? parseInt(quota.limit, 10) : undefined;
+    const usage = quota.usage ? parseInt(quota.usage, 10) : 0;
+    const usageInDrive = quota.usageInDrive ? parseInt(quota.usageInDrive, 10) : 0;
+    const usageInDriveTrash = quota.usageInDriveTrash ? parseInt(quota.usageInDriveTrash, 10) : 0;
+
+    let freeSpace: number | undefined = undefined;
+    if (limit !== undefined && !isNaN(limit)) {
+      freeSpace = Math.max(0, limit - usage);
+    }
+
+    return {
+      limit: limit !== undefined && !isNaN(limit) ? limit : undefined,
+      usage,
+      usageInDrive,
+      usageInDriveTrash,
+      freeSpace,
+      user: {
+        displayName: aboutRes.data.user?.displayName || undefined,
+        emailAddress: aboutRes.data.user?.emailAddress || undefined
+      }
+    };
+  }
+
+  /**
    * List folders in Google Drive for directory selection.
    * Supports parentId filter (defaults to root if not provided).
    */
@@ -330,8 +375,10 @@ export class GDriveService {
     const stat = fs.statSync(params.localFilePath);
 
     // Check if file already exists in this folder to avoid duplicates
+    const escapedFileName = params.fileName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const escapedFolderId = params.gdriveFolderId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const searchRes = await drive.files.list({
-      q: `'${params.gdriveFolderId}' in parents and name = '${params.fileName.replace(/'/g, "\\'")}' and trashed = false`,
+      q: `'${escapedFolderId}' in parents and name = '${escapedFileName}' and trashed = false`,
       fields: 'files(id, name, size)'
     });
 

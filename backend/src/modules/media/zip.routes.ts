@@ -183,6 +183,9 @@ export async function zipRoutes(fastify: FastifyInstance) {
 
     let result;
     let personName = '';
+    const shareRecord = shareToken ? await getCachedShare(shareToken) : null;
+    const onlyFavsCondition = shareRecord?.only_favorites ? ' AND m.is_favorite = true' : '';
+
     if (personId) {
       const pRes = await query(`SELECT name FROM people WHERE id = $1`, [personId]);
       if (pRes.rows.length > 0) {
@@ -200,7 +203,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
                 m.exif_json->>'Copyright' as copyright
          FROM media_files m
          JOIN face_embeddings f ON m.id = f.media_id
-         WHERE f.person_id = $1
+         WHERE f.person_id = $1${onlyFavsCondition}
          ORDER BY m.created_at DESC`,
         [personId]
       );
@@ -219,7 +222,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
                     exif_json->>'ExposureTime' as shutter_speed,
                     exif_json->>'FNumber' as f_number,
                     exif_json->>'Copyright' as copyright
-             FROM media_files ORDER BY folder_path ASC, file_name ASC`
+             FROM media_files m WHERE 1=1${onlyFavsCondition} ORDER BY folder_path ASC, file_name ASC`
           )
         : await query(
             `SELECT id, folder_path, file_name, mime_type, size_bytes, created_at,
@@ -231,7 +234,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
                     exif_json->>'ExposureTime' as shutter_speed,
                     exif_json->>'FNumber' as f_number,
                     exif_json->>'Copyright' as copyright
-             FROM media_files WHERE folder_path = $1 OR folder_path LIKE $1 || '/%' ORDER BY folder_path ASC, file_name ASC`, 
+             FROM media_files m WHERE (folder_path = $1 OR folder_path LIKE $1 || '/%')${onlyFavsCondition} ORDER BY folder_path ASC, file_name ASC`, 
             [folderPath]
           );
     }

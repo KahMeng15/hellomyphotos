@@ -17,10 +17,10 @@ import { slide } from 'svelte/transition';
   import ZipDownloadModal from '$lib/components/ZipDownloadModal.svelte';
   import { currentUser } from '$lib/stores/auth';
   import { updatePreferences } from '$lib/api/auth';
-  import { ChevronLeft, ArrowDownUp, LayoutGrid, Download, Share2, Settings, Check, Copy, Trash2, Clock, MoreVertical, Folder, User, BarChart3, Power, Calendar, Mail, RefreshCw, AlertCircle, Pencil, List, Image as ImageIcon, Film, Search, X, Loader2, Sparkles, Layers, Cloud, ExternalLink, FolderPlus, Pause, Play, QrCode, Unlink, Radio, Heart, SlidersHorizontal, RotateCcw, Minimize2, Shield, Lock, Key, Eye, EyeOff, Tag } from '@lucide/svelte';
+  import { ChevronLeft, ArrowDownUp, LayoutGrid, Download, Share2, Settings, Check, Copy, Trash2, Clock, MoreVertical, Folder, User, BarChart3, Power, Calendar, Mail, RefreshCw, AlertCircle, Pencil, List, Image as ImageIcon, Film, Search, X, Loader2, Sparkles, Layers, Cloud, ExternalLink, FolderPlus, Pause, Play, QrCode, Unlink, Radio, Heart, SlidersHorizontal, RotateCcw, Minimize2, Shield, Lock, Key, Eye, EyeOff, Tag, HardDrive } from '@lucide/svelte';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
-  import { getFolderGDriveSync, enableFolderGDriveSync, triggerFolderGDriveSync, togglePauseFolderGDriveSync, disableFolderGDriveSync, listGoogleAccounts, listGoogleDriveFolders, getCaesiumSettings, updateFolderCaesiumSettings, updateFolderWatermarkSettings, type FolderSyncInfo, type GoogleAccount, type CaesiumConfig } from '$lib/api/gdrive';
+  import { getFolderGDriveSync, enableFolderGDriveSync, triggerFolderGDriveSync, togglePauseFolderGDriveSync, disableFolderGDriveSync, listGoogleAccounts, listGoogleDriveFolders, getGoogleAccountStorageQuota, getCaesiumSettings, updateFolderCaesiumSettings, updateFolderWatermarkSettings, type FolderSyncInfo, type GoogleAccount, type GoogleDriveStorageQuota, type CaesiumConfig } from '$lib/api/gdrive';
   import QRCode from 'qrcode';
   
   let { data }: { data: PageData } = $props();
@@ -51,6 +51,8 @@ import { slide } from 'svelte/transition';
   let gdriveSyncInfo = $state<FolderSyncInfo | null>(null);
   let gdriveAccounts = $state<GoogleAccount[]>([]);
   let selectedGDriveAccount = $state('');
+  let gdriveStorageQuota = $state<GoogleDriveStorageQuota | null>(null);
+  let isLoadingGDriveQuota = $state(false);
   let gdriveFolderNameInput = $state('');
   let isGDriveLoading = $state(false);
   let isEnablingGDrive = $state(false);
@@ -116,6 +118,22 @@ import { slide } from 'svelte/transition';
   let isLoadingRemoteFolders = $state(false);
   let remoteFolderSearch = $state('');
 
+  async function loadGDriveQuota(accId: string) {
+    if (!accId) {
+      gdriveStorageQuota = null;
+      return;
+    }
+    isLoadingGDriveQuota = true;
+    try {
+      gdriveStorageQuota = await getGoogleAccountStorageQuota(accId);
+    } catch (e: any) {
+      console.warn('Failed to load Google Drive quota:', e.message);
+      gdriveStorageQuota = null;
+    } finally {
+      isLoadingGDriveQuota = false;
+    }
+  }
+
   async function loadRemoteDriveFolders(accId: string) {
     if (!accId) return;
     isLoadingRemoteFolders = true;
@@ -158,6 +176,7 @@ import { slide } from 'svelte/transition';
       }
       if (selectedGDriveAccount) {
         loadRemoteDriveFolders(selectedGDriveAccount);
+        loadGDriveQuota(selectedGDriveAccount);
       }
 
       if (watermarkTemplates.length === 0) {
@@ -421,8 +440,7 @@ import { slide } from 'svelte/transition';
   // Share Modal State
   let shareAllowDownloadImages = $state(true);
   let shareAllowDownloadFolder = $state(true);
-  let shareAllowFavorites = $state(false);
-  let shareAllowFilterFavorites = $state(false);
+  let shareFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let shareLabel = $state('');
   let sharePassword = $state('');
   let showSharePassword = $state(false);
@@ -461,8 +479,7 @@ import { slide } from 'svelte/transition';
   let editExpiryDateTime = $state('');
   let editAllowDownloadImages = $state(true);
   let editAllowDownloadFolder = $state(true);
-  let editAllowFavorites = $state(false);
-  let editAllowFilterFavorites = $state(false);
+  let editFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let editSharePassword = $state('');
   let editRemovePassword = $state(false);
   let showEditSharePassword = $state(false);
@@ -666,6 +683,8 @@ import { slide } from 'svelte/transition';
       }
       
       const isWatermarked = shareGlobalEnforced || Boolean(shareWatermarkTemplateId);
+      const allowFavs = shareFavoritesMode === 'all_editable';
+      const onlyFavs = shareFavoritesMode === 'only_readonly';
       const token = await createShare(
         data.folderPath || '',
         null,
@@ -674,11 +693,12 @@ import { slide } from 'svelte/transition';
         isWatermarked,
         expiresAt,
         shareWatermarkTemplateId || null,
-        shareAllowFavorites,
+        allowFavs,
         sharePassword.trim() || null,
         shareLabel.trim() || null,
         null,
-        shareAllowFilterFavorites
+        false,
+        onlyFavs
       );
       toast.success('Share link created successfully!');
       newlyCreatedShareToken = token;
@@ -757,8 +777,13 @@ import { slide } from 'svelte/transition';
     extendingToken = null;
     editAllowDownloadImages = share.allow_download_images ?? true;
     editAllowDownloadFolder = share.allow_download_folder ?? true;
-    editAllowFavorites = share.allow_favorites ?? false;
-    editAllowFilterFavorites = share.allow_filter_favorites ?? false;
+    if (share.only_favorites) {
+      editFavoritesMode = 'only_readonly';
+    } else if (share.allow_favorites) {
+      editFavoritesMode = 'all_editable';
+    } else {
+      editFavoritesMode = 'all_readonly';
+    }
     editIsActive = share.is_active !== false;
     editShareLabel = share.label || '';
     editCreatedAtDateTime = share.created_at ? toDateTimeLocal(new Date(share.created_at)) : '';
@@ -805,12 +830,15 @@ import { slide } from 'svelte/transition';
         finalExpiresAt = null;
       }
 
+      const allowFavs = editFavoritesMode === 'all_editable';
+      const onlyFavs = editFavoritesMode === 'only_readonly';
       await updateShare(token, {
         expiresAt: finalExpiresAt,
         allowDownloadImages: editAllowDownloadImages,
         allowDownloadFolder: editAllowDownloadFolder,
-        allowFavorites: editAllowFavorites,
-        allowFilterFavorites: editAllowFilterFavorites,
+        allowFavorites: allowFavs,
+        allowFilterFavorites: false,
+        onlyFavorites: onlyFavs,
         isActive: editIsActive,
         password: editSharePassword.trim() || undefined,
         removePassword: editRemovePassword || undefined,
@@ -2233,14 +2261,20 @@ import { slide } from 'svelte/transition';
           <label for="allowDlsFolder" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow downloading the entire folder (ZIP)</label>
         </div>
 
-        <div class="form-group" style="margin-bottom: 8px; display: flex; align-items: center; gap: 12px;">
-          <input type="checkbox" id="allowFavs" bind:checked={shareAllowFavorites} style="width: 18px; height: 18px;" />
-          <label for="allowFavs" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-        </div>
-
-        <div class="form-group" style="margin-bottom: 16px; display: flex; align-items: center; gap: 12px;">
-          <input type="checkbox" id="allowFilterFavs" bind:checked={shareAllowFilterFavorites} style="width: 18px; height: 18px;" />
-          <label for="allowFilterFavs" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="shareFavoritesSelect" style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.875rem; color: #ccc;">
+            <Heart size={14} color="#ef4444" />
+            <span>Favorites Permission</span>
+          </label>
+          <select 
+            id="shareFavoritesSelect" 
+            bind:value={shareFavoritesMode}
+            style="width: 100%; padding: 8px 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.875rem;"
+          >
+            <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+            <option value="only_readonly">Only view favourites</option>
+            <option value="all_editable">Can view favourites and edit them</option>
+          </select>
         </div>
 
         <!-- Label for Internal Reference -->
@@ -2559,14 +2593,17 @@ import { slide } from 'svelte/transition';
                           <label for="editDlFolder-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow downloading entire folder (ZIP)</label>
                         </div>
 
-                        <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                          <input type="checkbox" id="editDlFav-{share.share_token}" bind:checked={editAllowFavorites} style="width: 15px; height: 15px;" />
-                          <label for="editDlFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-                        </div>
-
-                        <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                          <input type="checkbox" id="editDlFilterFav-{share.share_token}" bind:checked={editAllowFilterFavorites} style="width: 15px; height: 15px;" />
-                          <label for="editDlFilterFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+                        <div style="margin-bottom: 8px;">
+                          <label for="editDlFavMode-{share.share_token}" style="display: block; margin-bottom: 4px; font-size: 0.78rem; color: #ccc;">Favorites Permission:</label>
+                          <select 
+                            id="editDlFavMode-{share.share_token}" 
+                            bind:value={editFavoritesMode}
+                            style="width: 100%; padding: 4px 6px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.78rem;"
+                          >
+                            <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+                            <option value="only_readonly">Only view favourites</option>
+                            <option value="all_editable">Can view favourites and edit them</option>
+                          </select>
                         </div>
 
                         <div style="display: flex; align-items: center; gap: 8px;">
@@ -2851,14 +2888,17 @@ import { slide } from 'svelte/transition';
                           <label for="editExpDlFolder-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow downloading entire folder (ZIP)</label>
                         </div>
 
-                        <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                          <input type="checkbox" id="editExpDlFav-{share.share_token}" bind:checked={editAllowFavorites} style="width: 15px; height: 15px;" />
-                          <label for="editExpDlFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-                        </div>
-
-                        <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                          <input type="checkbox" id="editExpDlFilterFav-{share.share_token}" bind:checked={editAllowFilterFavorites} style="width: 15px; height: 15px;" />
-                          <label for="editExpDlFilterFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+                        <div style="margin-bottom: 8px;">
+                          <label for="editExpDlFavMode-{share.share_token}" style="display: block; margin-bottom: 4px; font-size: 0.78rem; color: #ccc;">Favorites Permission:</label>
+                          <select 
+                            id="editExpDlFavMode-{share.share_token}" 
+                            bind:value={editFavoritesMode}
+                            style="width: 100%; padding: 4px 6px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.78rem;"
+                          >
+                            <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+                            <option value="only_readonly">Only view favourites</option>
+                            <option value="all_editable">Can view favourites and edit them</option>
+                          </select>
                         </div>
 
                         <div style="display: flex; align-items: center; gap: 8px;">
@@ -3576,13 +3616,58 @@ import { slide } from 'svelte/transition';
             <label style="display: block; margin-bottom: 8px; font-size: 0.875rem; color: #ccc;">Google Account</label>
             <select 
               bind:value={selectedGDriveAccount} 
-              onchange={() => loadRemoteDriveFolders(selectedGDriveAccount)}
+              onchange={() => {
+                loadRemoteDriveFolders(selectedGDriveAccount);
+                loadGDriveQuota(selectedGDriveAccount);
+              }}
               style="width: 100%; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.875rem;"
             >
               {#each gdriveAccounts as acc}
                 <option value={acc.id}>{acc.email} {acc.label && acc.label !== acc.email ? `(${acc.label})` : ''}</option>
               {/each}
             </select>
+
+            <!-- Storage Quota / Free Space Indicator -->
+            <div style="margin-top: 8px; padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); border-radius: 6px;">
+              {#if isLoadingGDriveQuota}
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: #888;">
+                  <Loader2 size={13} class="animate-spin" />
+                  <span>Checking Google Drive storage quota...</span>
+                </div>
+              {:else if gdriveStorageQuota}
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; margin-bottom: 4px;">
+                    <span style="color: #aaa; display: flex; align-items: center; gap: 5px;">
+                      <HardDrive size={13} color="#60a5fa" /> Available Storage:
+                    </span>
+                    <strong style="color: {gdriveStorageQuota.freeSpace !== undefined && gdriveStorageQuota.freeSpace < 1024 * 1024 * 1024 ? '#f87171' : '#4ade80'};">
+                      {#if gdriveStorageQuota.freeSpace !== undefined}
+                        {formatBytes(gdriveStorageQuota.freeSpace)} free
+                      {:else}
+                        Unlimited / Pooled Storage
+                      {/if}
+                    </strong>
+                  </div>
+                  {#if gdriveStorageQuota.limit}
+                    {@const usedPercent = Math.min(100, Math.round((gdriveStorageQuota.usage / gdriveStorageQuota.limit) * 100))}
+                    <div style="width: 100%; height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden; margin-top: 6px; margin-bottom: 4px;">
+                      <div 
+                        style="width: {usedPercent}%; height: 100%; background: {usedPercent > 90 ? '#ef4444' : usedPercent > 75 ? '#f59e0b' : '#3b82f6'}; border-radius: 3px; transition: width 0.3s;"
+                      ></div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: #71717a;">
+                      <span>{formatBytes(gdriveStorageQuota.usage)} used ({usedPercent}%)</span>
+                      <span>Total: {formatBytes(gdriveStorageQuota.limit)}</span>
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <div style="font-size: 0.78rem; color: #71717a; display: flex; align-items: center; gap: 6px;">
+                  <HardDrive size={13} />
+                  <span>Storage quota info currently unavailable.</span>
+                </div>
+              {/if}
+            </div>
           </div>
 
           <div class="form-group" style="margin-bottom: 18px;">

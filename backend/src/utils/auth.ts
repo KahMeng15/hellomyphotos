@@ -128,7 +128,7 @@ const mediaFolderCache = new Map<string, MediaFolderCacheEntry>();
 const MEDIA_FOLDER_TTL_MS = 60_000;
 
 interface ShareTokenCacheEntry {
-  data: { folder_path: string | null; media_id: string | null; person_id: string | null; allow_download_folder?: boolean } | null;
+  data: { folder_path: string | null; media_id: string | null; person_id: string | null; allow_download_folder?: boolean; allow_favorites?: boolean; only_favorites?: boolean; password_hash?: string | null } | null;
   expiresAt: number;
 }
 const shareTokenCache = new Map<string, ShareTokenCacheEntry>();
@@ -183,7 +183,7 @@ export async function getCachedShare(shareToken: string) {
     return cached.data;
   }
   const shareResult = await pool.query(
-    'SELECT folder_path, media_id, person_id, allow_download_folder, password_hash FROM shared_folders WHERE share_token = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())',
+    'SELECT folder_path, media_id, person_id, allow_download_folder, allow_favorites, only_favorites, password_hash FROM shared_folders WHERE share_token = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())',
     [shareToken]
   );
   const data = shareResult.rows.length > 0 ? shareResult.rows[0] : null;
@@ -232,7 +232,15 @@ export async function verifyMediaAccess(request: FastifyRequest, reply: FastifyR
             return false;
           }
         }
-        const { folder_path: shareRoot, media_id: shareMediaId, person_id: sharePersonId } = shareRecord;
+        const { folder_path: shareRoot, media_id: shareMediaId, person_id: sharePersonId, only_favorites: shareOnlyFavorites } = shareRecord;
+        if (shareOnlyFavorites) {
+          const favCheck = await pool.query('SELECT is_favorite FROM media_files WHERE id = $1', [mediaId]);
+          if (!favCheck.rows[0]?.is_favorite) {
+            logBlocked('blocked_access');
+            reply.status(403).send({ error: 'Forbidden: Media is not in favorites' });
+            return false;
+          }
+        }
         if (shareMediaId && shareMediaId === mediaId) {
           return true;
         }

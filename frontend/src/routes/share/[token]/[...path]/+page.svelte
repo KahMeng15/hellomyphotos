@@ -452,12 +452,15 @@ import { slide } from 'svelte/transition';
     page.url.searchParams.get('view') === 'favorites'
   );
   let showOnlyFavorites = $state(false);
+  let isOnlyFavoritesShare = $derived(Boolean((data.share as any)?.only_favorites));
   let canFavorite = $derived(Boolean((data.share as any)?.allow_favorites));
-  let canFilterFavorites = $derived(Boolean((data.share as any)?.allow_filter_favorites));
+  let canFilterFavorites = $derived(!isOnlyFavoritesShare && Boolean((data.share as any)?.allow_filter_favorites));
   let hasFavoritesInFolder = $derived((displayedFiles || []).some((f: any) => f.is_favorite));
 
   $effect(() => {
-    if (hasQueryFavorites && canFilterFavorites) {
+    if (isOnlyFavoritesShare) {
+      showOnlyFavorites = true;
+    } else if (hasQueryFavorites && canFilterFavorites) {
       showOnlyFavorites = true;
     }
   });
@@ -690,10 +693,11 @@ import { slide } from 'svelte/transition';
         const res = await fetch(`${API_BASE}/api/shares/${data.token}/verify`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({ 'cf-turnstile-response': token })
         });
         if (res.ok) {
-          invalidateAll();
+          await invalidateAll();
         } else {
           turnstileError = 'Security verification failed. Please try again.';
           if (turnstileWidgetId && (window as any).turnstile) (window as any).turnstile.reset(turnstileWidgetId);
@@ -1662,10 +1666,18 @@ import { slide } from 'svelte/transition';
       <Heart size={36} strokeWidth={1.5} />
     </div>
     <p class="empty-title">No favorites in this folder</p>
-    <p class="empty-subtitle">Click the heart icon on any photo or press F in the viewer to mark your favorites.</p>
-    <button class="btn" onclick={() => showOnlyFavorites = false} style="margin-top: 14px; background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border); color: white;">
-      Show All Photos
-    </button>
+    <p class="empty-subtitle">
+      {#if canFavorite}
+        Click the heart icon on any photo or press F in the viewer to mark your favorites.
+      {:else}
+        There are currently no favorited photos to display.
+      {/if}
+    </p>
+    {#if !isOnlyFavoritesShare}
+      <button class="btn" onclick={() => showOnlyFavorites = false} style="margin-top: 14px; background: rgba(255,255,255,0.08); border: 1px solid var(--glass-border); color: white;">
+        Show All Photos
+      </button>
+    {/if}
   </div>
 {/if}
 

@@ -7,6 +7,7 @@ export interface ShareData {
   allow_download_folder: boolean;
   allow_favorites?: boolean;
   allow_filter_favorites?: boolean;
+  only_favorites?: boolean;
   watermark_enabled: boolean;
   watermark_template_id?: string | null;
   watermark_template_name?: string | null;
@@ -65,13 +66,14 @@ export async function createShare(
   password?: string | null,
   label?: string | null,
   createdAt?: string | null,
-  allowFilterFavorites?: boolean
+  allowFilterFavorites?: boolean,
+  onlyFavorites?: boolean
 ): Promise<string> {
   const res = await fetch(`${API_BASE}/api/shares`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ folderPath, mediaId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, allowFavorites, allowFilterFavorites, password, label, createdAt })
+    body: JSON.stringify({ folderPath, mediaId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, allowFavorites, allowFilterFavorites, onlyFavorites, password, label, createdAt })
   });
   if (!res.ok) throw new Error('Failed to create share');
   const data = await res.json();
@@ -89,13 +91,14 @@ export async function createPersonShare(
   password?: string | null,
   label?: string | null,
   createdAt?: string | null,
-  allowFilterFavorites?: boolean
+  allowFilterFavorites?: boolean,
+  onlyFavorites?: boolean
 ): Promise<string> {
   const res = await fetch(`${API_BASE}/api/shares`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ personId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, folderPath: null, mediaId: null, allowFavorites, allowFilterFavorites, password, label, createdAt })
+    body: JSON.stringify({ personId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, folderPath: null, mediaId: null, allowFavorites, allowFilterFavorites, onlyFavorites, password, label, createdAt })
   });
   if (!res.ok) throw new Error('Failed to create person share');
   const data = await res.json();
@@ -125,6 +128,7 @@ export interface UpdateSharePayload {
   watermarkTemplateId?: string | null;
   allowFavorites?: boolean;
   allowFilterFavorites?: boolean;
+  onlyFavorites?: boolean;
   password?: string | null;
   removePassword?: boolean;
   label?: string | null;
@@ -267,6 +271,8 @@ export async function updateAdminShare(token: string, payload: {
   allow_favorites?: boolean;
   allowFilterFavorites?: boolean;
   allow_filter_favorites?: boolean;
+  onlyFavorites?: boolean;
+  only_favorites?: boolean;
   password?: string | null;
   remove_password?: boolean;
   label?: string | null;

@@ -40,6 +40,7 @@
   let createExpiryDateTime = $state('');
   let createAllowDownloadImages = $state(true);
   let createAllowDownloadFolder = $state(true);
+  let createFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let createWatermarkEnabled = $state(false);
   let createWatermarkTemplateId = $state<string>('');
   let createPassword = $state('');
@@ -55,8 +56,7 @@
   let editExpiryDateTime = $state('');
   let editAllowDownloadImages = $state(false);
   let editAllowDownloadFolder = $state(false);
-  let editAllowFavorites = $state(false);
-  let editAllowFilterFavorites = $state(false);
+  let editFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let editWatermarkEnabled = $state(false);
   let editWatermarkTemplateId = $state<string>('');
   let editPassword = $state('');
@@ -192,6 +192,8 @@
       const folderParam = createTargetType === 'folder' ? createTargetPath.trim() : '';
       const mediaParam = createTargetType === 'media' ? createTargetPath.trim() : null;
       const isWatermarked = Boolean(createWatermarkTemplateId) || createWatermarkEnabled;
+      const allowFavs = createFavoritesMode === 'all_editable';
+      const onlyFavs = createFavoritesMode === 'only_readonly';
 
       const token = await createShare(
         folderParam, 
@@ -201,9 +203,12 @@
         isWatermarked, 
         expiresAt,
         createWatermarkTemplateId || null,
-        false,
+        allowFavs,
         createPassword.trim() || null,
-        createLabel.trim() || null
+        createLabel.trim() || null,
+        null,
+        false,
+        onlyFavs
       );
 
       toast.success('Share link created successfully!');
@@ -243,8 +248,13 @@
     extendingToken = null;
     editAllowDownloadImages = share.allow_download_images ?? false;
     editAllowDownloadFolder = share.allow_download_folder ?? false;
-    editAllowFavorites = share.allow_favorites ?? false;
-    editAllowFilterFavorites = (share as any).allow_filter_favorites ?? false;
+    if (share.only_favorites) {
+      editFavoritesMode = 'only_readonly';
+    } else if (share.allow_favorites) {
+      editFavoritesMode = 'all_editable';
+    } else {
+      editFavoritesMode = 'all_readonly';
+    }
     editWatermarkEnabled = share.watermark_enabled ?? false;
     editWatermarkTemplateId = share.watermark_template_id || '';
     editPassword = '';
@@ -292,13 +302,16 @@
       }
 
       const isWatermarked = Boolean(editWatermarkTemplateId) || editWatermarkEnabled;
+      const allowFavs = editFavoritesMode === 'all_editable';
+      const onlyFavs = editFavoritesMode === 'only_readonly';
       await updateAdminShare(token, {
         is_active: editIsActive,
         expires_at: expiresAt,
         allow_download_images: editAllowDownloadImages,
         allow_download_folder: editAllowDownloadFolder,
-        allow_favorites: editAllowFavorites,
-        allow_filter_favorites: editAllowFilterFavorites,
+        allow_favorites: allowFavs,
+        allow_filter_favorites: false,
+        only_favorites: onlyFavs,
         watermark_enabled: isWatermarked,
         watermark_template_id: editWatermarkTemplateId || null,
         password: editPassword.trim() || undefined,
@@ -750,6 +763,14 @@
           Allow downloading entire folder (ZIP)
         </label>
         <div style="display: flex; align-items: center; gap: 8px;">
+          <label style="font-size: 0.85rem; color: #cbd5e1;">Favorites:</label>
+          <select bind:value={createFavoritesMode} style="padding: 4px 8px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.85rem;">
+            <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+            <option value="only_readonly">Only view favourites</option>
+            <option value="all_editable">Can view favourites and edit them</option>
+          </select>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
           <label style="font-size: 0.85rem; color: #cbd5e1;">Watermark:</label>
           <select bind:value={createWatermarkTemplateId} style="padding: 4px 8px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.85rem;">
             <option value="">None (No Watermark)</option>
@@ -1049,14 +1070,14 @@
                     <input type="checkbox" bind:checked={editAllowDownloadFolder} style="width: 16px; height: 16px;" />
                     Allow downloading entire folder (ZIP)
                   </label>
-                  <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #ccc; cursor: pointer;">
-                    <input type="checkbox" bind:checked={editAllowFavorites} style="width: 16px; height: 16px;" />
-                    Allow visitors to favorite photos
-                  </label>
-                  <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #ccc; cursor: pointer;">
-                    <input type="checkbox" bind:checked={editAllowFilterFavorites} style="width: 16px; height: 16px;" />
-                    Allow visitors to filter favorites
-                  </label>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <label style="font-size: 0.82rem; color: #ccc;">Favorites:</label>
+                    <select bind:value={editFavoritesMode} style="padding: 4px 8px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.82rem;">
+                      <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+                      <option value="only_readonly">Only view favourites</option>
+                      <option value="all_editable">Can view favourites and edit them</option>
+                    </select>
+                  </div>
                   <div style="display: flex; align-items: center; gap: 8px;">
                     <label style="font-size: 0.82rem; color: #ccc;">Watermark:</label>
                     <select bind:value={editWatermarkTemplateId} style="padding: 4px 8px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.82rem;">

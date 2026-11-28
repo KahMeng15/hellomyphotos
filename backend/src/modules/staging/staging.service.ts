@@ -33,7 +33,12 @@ export function sanitizeSessionId(sessionId: string): string {
       // Remove leading dots and replace dangerous characters without polynomial regexes
       const noLeadingDots = seg.replace(/^\.+/, '');
       const safeChars = noLeadingDots.replace(/[^a-zA-Z0-9_\-.]/g, '_').replace(/\.{2,}/g, '_');
-      return safeChars.replace(/^_+/, '').replace(/_+$/, '');
+      // Trim underscores safely without polynomial backtracking
+      let start = 0;
+      let end = safeChars.length;
+      while (start < end && safeChars[start] === '_') start++;
+      while (end > start && safeChars[end - 1] === '_') end--;
+      return safeChars.slice(start, end);
     })
     .filter(seg => seg.length > 0)
     .join('/');
@@ -795,7 +800,7 @@ export class StagingService {
    * Calculates sharpness and face clarity scores to pick the best hero shot automatically.
    */
   static async evaluateBurstsForFolder(folderPath: string): Promise<void> {
-    const cleanFolderPath = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const cleanFolderPath = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
     if (!cleanFolderPath) return;
 
     // Fetch all photos in this folder along with visual search embeddings
@@ -925,9 +930,9 @@ export class StagingService {
           const safePhotoId = path.basename(photo.id);
           const thumb480 = path.resolve(CACHE_ROOT, '480p', `${safePhotoId}.webp`);
           const fullPath = resolveMediaFullPath(photo.folder_path || cleanFolderPath, photo.file_name);
-          const targetToAnalyze = (thumb480.startsWith(path.resolve(CACHE_ROOT)) && fs.existsSync(thumb480))
-            ? thumb480
-            : (fs.existsSync(fullPath) ? fullPath : null);
+          const safeThumb = (thumb480.startsWith(path.resolve(CACHE_ROOT)) && fs.existsSync(thumb480)) ? thumb480 : null;
+          const safeMedia = ((fullPath.startsWith(path.resolve(MEDIA_ROOT)) || fullPath.startsWith(path.resolve(STAGING_ROOT))) && fs.existsSync(fullPath)) ? fullPath : null;
+          const targetToAnalyze = safeThumb || safeMedia;
 
           if (targetToAnalyze) {
             const sharpModule = await import('sharp');
@@ -1016,7 +1021,7 @@ export class StagingService {
    * Evaluate burst sequences for all subfolders under a root folder recursively.
    */
   static async evaluateBurstsRecursively(folderPath: string): Promise<void> {
-    const cleanFolder = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const cleanFolder = (folderPath || '').trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
     const folderRes = await query(
       `SELECT DISTINCT folder_path FROM media_files WHERE folder_path = $1 OR folder_path LIKE $2`,
       [cleanFolder, `${cleanFolder}/%`]

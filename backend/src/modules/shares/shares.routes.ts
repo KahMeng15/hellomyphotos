@@ -100,7 +100,7 @@ async function getShareLockoutStatus(token: string, ip: string) {
 
 export async function sharesRoutes(fastify: FastifyInstance) {
   fastify.post('/api/shares', { preHandler: requireAuth }, async (request, reply) => {
-    const { folderPath, mediaId, personId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, allowFavorites, allowFilterFavorites, password, label, createdAt } = request.body as any;
+    const { folderPath, mediaId, personId, allowDownloadImages, allowDownloadFolder, watermarkEnabled, watermarkTemplateId, expiresAt, allowFavorites, allowFilterFavorites, onlyFavorites, password, label, createdAt } = request.body as any;
     
     // Check permissions
     if (request.user?.role === 'viewer') {
@@ -127,9 +127,9 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     }
     
     await query(`
-      INSERT INTO shared_folders (folder_path, media_id, person_id, share_token, allow_download_images, allow_download_folder, watermark_enabled, watermark_template_id, expires_at, created_by, allow_favorites, allow_filter_favorites, password_hash, label, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, COALESCE($15::timestamptz, NOW()))
-    `, [folderPath || null, mediaId || null, personId || null, shareToken, allowDownloadImages ?? false, allowDownloadFolder ?? false, isWatermarked, watermarkTemplateId || null, expiresAt || null, request.user!.id, allowFavorites ?? false, allowFilterFavorites ?? false, passwordHash, label ? String(label).trim() : null, createdAt || null]);
+      INSERT INTO shared_folders (folder_path, media_id, person_id, share_token, allow_download_images, allow_download_folder, watermark_enabled, watermark_template_id, expires_at, created_by, allow_favorites, allow_filter_favorites, only_favorites, password_hash, label, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, COALESCE($16::timestamptz, NOW()))
+    `, [folderPath || null, mediaId || null, personId || null, shareToken, allowDownloadImages ?? false, allowDownloadFolder ?? false, isWatermarked, watermarkTemplateId || null, expiresAt || null, request.user!.id, allowFavorites ?? false, allowFilterFavorites ?? false, onlyFavorites ?? false, passwordHash, label ? String(label).trim() : null, createdAt || null]);
     
     // Automatically prioritize processing for all unprocessed items in the shared folder
     if (folderPath) {
@@ -580,12 +580,13 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     // Person-scoped share: return all media for this person
     if (share.person_id) {
       if (subPath) return reply.status(404).send({ error: 'Not a folder share' });
+      const favCondition = share.only_favorites ? ' AND m.is_favorite = true' : '';
       const fileRes = await query(`
         SELECT m.*, f.bounding_box, COALESCE(fs.cover_media_id, fs.auto_cover_media_id) AS folder_cover_id
         FROM media_files m
         JOIN face_embeddings f ON m.id = f.media_id
         LEFT JOIN folder_settings fs ON fs.folder_path = m.folder_path
-        WHERE f.person_id = $1
+        WHERE f.person_id = $1${favCondition}
         ORDER BY m.created_at DESC
       `, [share.person_id]);
       const files = fileRes.rows;
@@ -683,14 +684,15 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       let personFiles = fileRes.rows;
       if (personQ && personQ.trim().length > 0) {
         const escapedPQ = personQ.trim().replace(/([%_\\])/g, '\\$1');
+        const searchFavCondition = share.only_favorites ? ' AND m.is_favorite = true' : '';
         const pSearchRes = await query(`
           SELECT m.id, m.folder_path, m.file_name, m.mime_type, m.size_bytes, m.blurhash, m.exif_json, 
-                 m.has_1080p, m.has_480p, m.is_transcoded, m.transcoded_mp4_path, m.transcoded_webm_path, 
-                 m.created_at, m.updated_at, m.img_width, m.img_height 
+                 m.has_1080p, m.has_480p, m.is_transcoded, m.transcoded_mp4_path, transcoded_webm_path, 
+                 m.created_at, m.updated_at, m.img_width, m.img_height, m.is_favorite
           FROM person_faces pf 
           JOIN face_embeddings fe ON fe.id = pf.face_id 
           JOIN media_files m ON m.id = fe.media_id 
-          WHERE pf.person_id = $1 AND m.file_name ILIKE $2 ESCAPE '\\'
+          WHERE pf.person_id = $1 AND m.file_name ILIKE $2 ESCAPE '\\'${searchFavCondition}
           GROUP BY m.id
           ORDER BY m.file_name ASC
           LIMIT 300
@@ -715,13 +717,14 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       const searchQuery = q.trim();
       const escapedQuery = searchQuery.replace(/([%_\\])/g, '\\$1');
       const searchLike = `%${escapedQuery}%`;
+      const searchOnlyFavs = share.only_favorites ? ' AND is_favorite = true' : '';
 
       let filesResult;
       if (!targetPath) {
         filesResult = await query(
           `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
-           WHERE file_name ILIKE $1 ESCAPE '\\' 
+           WHERE file_name ILIKE $1 ESCAPE '\\'${searchOnlyFavs} 
            ORDER BY file_name ASC 
            LIMIT 300`,
           [searchLike]
@@ -732,7 +735,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
           `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
            WHERE file_name ILIKE $1 ESCAPE '\\' 
-             AND (folder_path = $2 OR folder_path LIKE $3 ESCAPE '\\') 
+             AND (folder_path = $2 OR folder_path LIKE $3 ESCAPE '\\')${searchOnlyFavs} 
            ORDER BY file_name ASC 
            LIMIT 300`,
           [searchLike, targetPath, `${escapedTarget}/%`]
@@ -910,6 +913,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     }
 
     // Fetch folder contents (always return all files so client can toggle between curated and all views instantaneously)
+    const folderOnlyFavs = share.only_favorites ? ' AND is_favorite = true' : '';
     const filesResult = await query(
       `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, 
               is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_staged,
@@ -923,7 +927,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
                 ELSE 1 
               END as burst_count
        FROM media_files 
-       WHERE folder_path = $1 AND (is_hidden_staging = false OR is_hidden_staging IS NULL)
+       WHERE folder_path = $1 AND (is_hidden_staging = false OR is_hidden_staging IS NULL)${folderOnlyFavs}
        ORDER BY file_name ASC`, 
       [targetPath]
     );
@@ -1365,7 +1369,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     }
 
     const result = await query(`
-      SELECT s.id, s.share_token, s.allow_download_images, s.allow_download_folder, s.allow_favorites, s.allow_filter_favorites, s.watermark_enabled, s.watermark_template_id, wt.name as watermark_template_name, s.expires_at, s.created_at,
+      SELECT s.id, s.share_token, s.allow_download_images, s.allow_download_folder, s.allow_favorites, s.allow_filter_favorites, s.only_favorites, s.watermark_enabled, s.watermark_template_id, wt.name as watermark_template_name, s.expires_at, s.created_at,
              s.is_active,
              u.name as created_by_name, s.created_by, s.folder_path,
              (s.password_hash IS NOT NULL) as has_password,
@@ -1402,7 +1406,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     const isAdmin = request.user?.role === 'admin' || request.user?.role === 'super_admin';
 
     const result = await query(`
-      SELECT s.id, s.share_token, s.allow_download_images, s.allow_download_folder, s.allow_favorites, s.allow_filter_favorites, s.watermark_enabled, s.watermark_template_id, wt.name as watermark_template_name, s.expires_at, s.created_at,
+      SELECT s.id, s.share_token, s.allow_download_images, s.allow_download_folder, s.allow_favorites, s.allow_filter_favorites, s.only_favorites, s.watermark_enabled, s.watermark_template_id, wt.name as watermark_template_name, s.expires_at, s.created_at,
              s.is_active,
              u.name as created_by_name, s.created_by, s.person_id,
              (s.password_hash IS NOT NULL) as has_password,
@@ -1466,7 +1470,8 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       watermarkEnabled,
       watermarkTemplateId,
       allowFavorites,
-      allowFilterFavorites
+      allowFilterFavorites,
+      onlyFavorites
     } = request.body as { 
       isActive?: boolean; 
       expiresAt?: string | null;
@@ -1476,6 +1481,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       watermarkTemplateId?: string | null;
       allowFavorites?: boolean;
       allowFilterFavorites?: boolean;
+      onlyFavorites?: boolean;
     };
 
     if (request.user?.role === 'viewer') {
@@ -1534,6 +1540,11 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     if (typeof allowFilterFavorites === 'boolean') {
       updates.push(`allow_filter_favorites = $${idx++}`);
       values.push(allowFilterFavorites);
+    }
+
+    if (typeof onlyFavorites === 'boolean') {
+      updates.push(`only_favorites = $${idx++}`);
+      values.push(onlyFavorites);
     }
 
     if (watermarkTemplateId !== undefined) {

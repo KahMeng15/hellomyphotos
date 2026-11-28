@@ -49,7 +49,8 @@
     Eye,
     EyeOff,
     Sparkles,
-    Tag
+    Tag,
+    Heart
   } from '@lucide/svelte';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
@@ -381,8 +382,7 @@
   }
   let shareAllowDownloadImages = $state(true);
   let shareAllowDownloadFolder = $state(true);
-  let shareAllowFavorites = $state(false);
-  let shareAllowFilterFavorites = $state(false);
+  let shareFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let shareLabel = $state('');
   let sharePassword = $state('');
   let showSharePassword = $state(false);
@@ -415,8 +415,7 @@
   let editExpiryDateTime = $state('');
   let editAllowDownloadImages = $state(true);
   let editAllowDownloadFolder = $state(true);
-  let editAllowFavorites = $state(false);
-  let editAllowFilterFavorites = $state(false);
+  let editFavoritesMode: 'all_readonly' | 'only_readonly' | 'all_editable' = $state('all_readonly');
   let editSharePassword = $state('');
   let editRemovePassword = $state(false);
   let showEditSharePassword = $state(false);
@@ -486,6 +485,8 @@
         expiresAt = new Date(shareExpiryDateTime).toISOString();
       }
       const isWatermarked = shareGlobalEnforced || Boolean(shareWatermarkTemplateId);
+      const allowFavs = shareFavoritesMode === 'all_editable';
+      const onlyFavs = shareFavoritesMode === 'only_readonly';
       const token = await createPersonShare(
         data.id,
         shareAllowDownloadImages,
@@ -493,11 +494,12 @@
         isWatermarked,
         expiresAt,
         shareWatermarkTemplateId || null,
-        shareAllowFavorites,
+        allowFavs,
         sharePassword.trim() || null,
         shareLabel.trim() || null,
         null,
-        shareAllowFilterFavorites
+        false,
+        onlyFavs
       );
       toast.success('Share link created successfully!');
       newlyCreatedShareToken = token;
@@ -576,8 +578,13 @@
     extendingToken = null;
     editAllowDownloadImages = share.allow_download_images ?? true;
     editAllowDownloadFolder = share.allow_download_folder ?? true;
-    editAllowFavorites = share.allow_favorites ?? false;
-    editAllowFilterFavorites = share.allow_filter_favorites ?? false;
+    if (share.only_favorites) {
+      editFavoritesMode = 'only_readonly';
+    } else if (share.allow_favorites) {
+      editFavoritesMode = 'all_editable';
+    } else {
+      editFavoritesMode = 'all_readonly';
+    }
     editIsActive = share.is_active !== false;
     editShareLabel = share.label || '';
     editCreatedAtDateTime = share.created_at ? toDateTimeLocal(new Date(share.created_at)) : '';
@@ -624,12 +631,15 @@
         finalExpiresAt = null;
       }
 
+      const allowFavs = editFavoritesMode === 'all_editable';
+      const onlyFavs = editFavoritesMode === 'only_readonly';
       await updateShare(token, {
         expiresAt: finalExpiresAt,
         allowDownloadImages: editAllowDownloadImages,
         allowDownloadFolder: editAllowDownloadFolder,
-        allowFavorites: editAllowFavorites,
-        allowFilterFavorites: editAllowFilterFavorites,
+        allowFavorites: allowFavs,
+        allowFilterFavorites: false,
+        onlyFavorites: onlyFavs,
         isActive: editIsActive,
         password: editSharePassword.trim() || undefined,
         removePassword: editRemovePassword || undefined,
@@ -1374,14 +1384,20 @@
       <label for="personShareAllowDlFolder" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow downloading the entire folder (ZIP)</label>
     </div>
 
-    <div class="form-group" style="margin-bottom: 8px; display: flex; align-items: center; gap: 12px;">
-      <input type="checkbox" id="personShareAllowFavs" bind:checked={shareAllowFavorites} style="width: 18px; height: 18px;" />
-      <label for="personShareAllowFavs" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-    </div>
-
-    <div class="form-group" style="margin-bottom: 16px; display: flex; align-items: center; gap: 12px;">
-      <input type="checkbox" id="personShareAllowFilterFavs" bind:checked={shareAllowFilterFavorites} style="width: 18px; height: 18px;" />
-      <label for="personShareAllowFilterFavs" style="font-size: 0.875rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+    <div class="form-group" style="margin-bottom: 12px;">
+      <label for="personShareFavoritesSelect" style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.875rem; color: #ccc;">
+        <Heart size={14} color="#ef4444" />
+        <span>Favorites Permission</span>
+      </label>
+      <select 
+        id="personShareFavoritesSelect" 
+        bind:value={shareFavoritesMode}
+        style="width: 100%; padding: 8px 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.875rem;"
+      >
+        <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+        <option value="only_readonly">Only view favourites</option>
+        <option value="all_editable">Can view favourites and edit them</option>
+      </select>
     </div>
 
     <!-- Label for Internal Reference -->
@@ -1690,14 +1706,17 @@
                       <label for="editPersonDlFolder-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow downloading entire gallery (ZIP)</label>
                     </div>
 
-                    <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                      <input type="checkbox" id="editPersonFav-{share.share_token}" bind:checked={editAllowFavorites} style="width: 15px; height: 15px;" />
-                      <label for="editPersonFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-                    </div>
-
-                    <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                      <input type="checkbox" id="editPersonFilterFav-{share.share_token}" bind:checked={editAllowFilterFavorites} style="width: 15px; height: 15px;" />
-                      <label for="editPersonFilterFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+                    <div style="margin-bottom: 8px;">
+                      <label for="editPersonDlFavMode-{share.share_token}" style="display: block; margin-bottom: 4px; font-size: 0.78rem; color: #ccc;">Favorites Permission:</label>
+                      <select 
+                        id="editPersonDlFavMode-{share.share_token}" 
+                        bind:value={editFavoritesMode}
+                        style="width: 100%; padding: 4px 6px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.78rem;"
+                      >
+                        <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+                        <option value="only_readonly">Only view favourites</option>
+                        <option value="all_editable">Can view favourites and edit them</option>
+                      </select>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -1982,14 +2001,17 @@
                       <label for="editPersonExpDlFolder-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow downloading entire gallery (ZIP)</label>
                     </div>
 
-                    <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                      <input type="checkbox" id="editPersonExpFav-{share.share_token}" bind:checked={editAllowFavorites} style="width: 15px; height: 15px;" />
-                      <label for="editPersonExpFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to favorite photos</label>
-                    </div>
-
-                    <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-                      <input type="checkbox" id="editPersonExpFilterFav-{share.share_token}" bind:checked={editAllowFilterFavorites} style="width: 15px; height: 15px;" />
-                      <label for="editPersonExpFilterFav-{share.share_token}" style="font-size: 0.78rem; color: #ccc; cursor: pointer;">Allow visitors to filter favorites</label>
+                    <div style="margin-bottom: 8px;">
+                      <label for="editPersonExpDlFavMode-{share.share_token}" style="display: block; margin-bottom: 4px; font-size: 0.78rem; color: #ccc;">Favorites Permission:</label>
+                      <select 
+                        id="editPersonExpDlFavMode-{share.share_token}" 
+                        bind:value={editFavoritesMode}
+                        style="width: 100%; padding: 4px 6px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px; font-size: 0.78rem;"
+                      >
+                        <option value="all_readonly">Can view all and favourites (cannot edit)</option>
+                        <option value="only_readonly">Only view favourites</option>
+                        <option value="all_editable">Can view favourites and edit them</option>
+                      </select>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 8px;">

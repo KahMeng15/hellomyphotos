@@ -8,6 +8,18 @@ export interface GoogleAccount {
   created_at: string;
 }
 
+export interface GoogleDriveStorageQuota {
+  limit?: number;
+  usage: number;
+  usageInDrive: number;
+  usageInDriveTrash: number;
+  freeSpace?: number;
+  user?: {
+    displayName?: string;
+    emailAddress?: string;
+  };
+}
+
 export interface CaesiumConfig {
   enabled: boolean;
   mode?: 'lossy' | 'lossless' | 'max_size';
@@ -62,6 +74,16 @@ export async function listGoogleAccounts(): Promise<GoogleAccount[]> {
   }
   const data = await res.json();
   return data.accounts || [];
+}
+
+export async function getGoogleAccountStorageQuota(accountId: string): Promise<GoogleDriveStorageQuota> {
+  const res = await fetch(`${API_BASE}/api/gdrive/accounts/${encodeURIComponent(accountId)}/quota`, { credentials: 'include' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Failed to fetch storage quota');
+  }
+  const data = await res.json();
+  return data.quota;
 }
 
 export async function disconnectGoogleAccount(id: string): Promise<boolean> {
