@@ -713,30 +713,35 @@ export class WatermarkService {
     template: WatermarkTemplate,
     canvasWidth: number,
     canvasHeight: number,
-    metadata?: any
-  ): { svg: string; width: number; height: number } {
+    metadata?: any,
+    measuredTextWidth?: number,
+    fontSizeOverride?: number
+  ): { svg: string; width: number; height: number; fontSize: number } {
     const rawText = this.replaceTokens(template.text_content, metadata);
     const lines = rawText.split('\n');
     const maxLineChars = Math.max(...lines.map(l => l.length), 1);
 
     // Calculate font size based on scale_mode and actual image dimensions
     let fontSize = 32;
-    const longEdge = Math.max(canvasWidth, canvasHeight);
-    const shortEdge = Math.min(canvasWidth, canvasHeight);
-    const scaleVal = template.scale_value != null ? Number(template.scale_value) : 15;
-
-    if (template.scale_mode === 'exact_px') {
-      fontSize = Math.round(scaleVal || 28);
-    } else if (template.scale_mode === 'proportional_short_edge') {
-      fontSize = Math.round(shortEdge * (scaleVal / 350));
-    } else if (template.scale_mode === 'fit' || template.scale_mode === 'fill') {
-      const maxW = Math.max(80, canvasWidth * 0.85);
-      const estFit = Math.round(maxW / (maxLineChars * 0.52 || 1));
-      const propSize = Math.round(longEdge * (scaleVal / 500));
-      fontSize = Math.min(estFit, propSize);
+    if (fontSizeOverride !== undefined) {
+      fontSize = fontSizeOverride;
     } else {
-      // proportional_long_edge default
-      fontSize = Math.round(longEdge * (scaleVal / 500));
+      const longEdge = Math.max(canvasWidth, canvasHeight);
+      const shortEdge = Math.min(canvasWidth, canvasHeight);
+      const scaleVal = template.scale_value != null ? Number(template.scale_value) : 15;
+
+      if (template.scale_mode === 'exact_px') {
+        fontSize = Math.round(scaleVal || 28);
+      } else if (template.scale_mode === 'proportional_short_edge') {
+        fontSize = Math.round(shortEdge * (scaleVal / 350));
+      } else if (template.scale_mode === 'fit' || template.scale_mode === 'fill') {
+        const maxW = Math.max(80, canvasWidth * 0.85);
+        const estFit = Math.round(maxW / (maxLineChars * 0.52 || 1));
+        const propSize = Math.round(longEdge * (scaleVal / 500));
+        fontSize = Math.min(estFit, propSize);
+      } else {
+        fontSize = Math.round(longEdge * (scaleVal / 500));
+      }
     }
 
     fontSize = Math.max(4, Math.min(fontSize, Math.round(canvasHeight * 0.4)));
@@ -745,7 +750,7 @@ export class WatermarkService {
     const lineSpacingMultiplier = template.line_spacing || 1.2;
     const lineHeight = Math.round(fontSize * lineSpacingMultiplier);
     const textBlockHeight = lines.length * lineHeight;
-    const textBlockWidth = Math.round(maxLineChars * (fontSize * 0.6 + letterSpacing));
+    const textBlockWidth = measuredTextWidth ?? Math.round(maxLineChars * (fontSize * 0.6 + letterSpacing));
     const textSafetyMargin = fontSize;
 
     const padX = template.bg_box_enabled ? Math.max(Number(template.bg_box_padding_x) || 12, 4) : 0;
@@ -870,7 +875,79 @@ export class WatermarkService {
       </svg>
     `;
 
-    return { svg, width: svgW, height: svgH };
+    return { svg, width: svgW, height: svgH, fontSize };
+  }
+
+  private static async measureTextWidth(
+    template: WatermarkTemplate,
+    metadata: any,
+    fontSize: number
+  ): Promise<number> {
+    const rawText = this.replaceTokens(template.text_content, metadata);
+    if (!rawText.trim()) return 0;
+
+    const lines = rawText.split('\n');
+    const maxLineChars = Math.max(...lines.map(line => Array.from(line).length), 1);
+    const probeFontSize = Math.min(fontSize, 64);
+    const scale = probeFontSize / fontSize;
+    const letterSpacing = Number(template.letter_spacing) || 0;
+    const probeLetterSpacing = letterSpacing * scale;
+    const lineHeight = Math.round(probeFontSize * (template.line_spacing || 1.2));
+    const margin = Math.ceil(probeFontSize * 2);
+    const probeWidth = Math.ceil(
+      maxLineChars * (probeFontSize * 2 + Math.abs(probeLetterSpacing)) + margin * 2
+    );
+    const probeHeight = Math.ceil(lines.length * lineHeight + margin * 2);
+    const textX = margin;
+    const textY = margin;
+    const tspans = lines.map((line, index) =>
+      `<tspan x="${textX}" y="${textY + index * lineHeight}" dominant-baseline="hanging">${this.escapeXml(line)}</tspan>`
+    ).join('\n');
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="${probeWidth}" height="${probeHeight}">
+        <text x="${textX}" y="${textY}" text-anchor="start"
+          font-family="${this.escapeXml(template.font_family || 'Instrument Sans')}"
+          font-weight="${this.escapeXml(template.font_weight || 'bold')}"
+          font-style="${this.escapeXml(template.font_style || 'normal')}"
+          font-size="${probeFontSize}" letter-spacing="${probeLetterSpacing}px" fill="#ffffff">
+          ${tspans}
+        </text>
+      </svg>
+    `;
+    const rendered = new Resvg(svg, {
+      font: {
+        fontDirs: [FONTS_DIR],
+        defaultFontFamily: template.font_family || 'Instrument Sans'
+      }
+    }).render().asPng();
+    const { info } = await sharp(rendered).trim().toBuffer({ resolveWithObject: true });
+    return Math.round(info.width / scale);
+  }
+
+  static async buildMeasuredTextSvg(
+    template: WatermarkTemplate,
+    canvasWidth: number,
+    canvasHeight: number,
+    metadata?: any
+  ): Promise<{ svg: string; width: number; height: number }> {
+    const initial = this.buildTextSvg(template, canvasWidth, canvasHeight, metadata);
+    let fontSize = initial.fontSize;
+    let textWidth = await this.measureTextWidth(template, metadata, fontSize);
+
+    if ((template.scale_mode === 'fit' || template.scale_mode === 'fill') && textWidth > canvasWidth * 0.85) {
+      fontSize = Math.max(4, Math.floor(fontSize * (canvasWidth * 0.85 / textWidth)));
+      textWidth = await this.measureTextWidth(template, metadata, fontSize);
+    }
+
+    const measured = this.buildTextSvg(
+      template,
+      canvasWidth,
+      canvasHeight,
+      metadata,
+      textWidth,
+      fontSize
+    );
+    return { svg: measured.svg, width: measured.width, height: measured.height };
   }
 
   /**
@@ -1020,7 +1097,7 @@ export class WatermarkService {
       }
 
       // Handle Text Watermark (Default)
-      const { svg, width: wmWidth, height: wmHeight } = this.buildTextSvg(
+      const { svg } = await this.buildMeasuredTextSvg(
         template,
         canvasWidth,
         canvasHeight,
@@ -1233,7 +1310,7 @@ export class WatermarkService {
         .toBuffer();
     }
 
-    const { svg, width: wmW, height: wmH } = this.buildTextSvg(
+    const { svg } = await this.buildMeasuredTextSvg(
       fullTemplate,
       width,
       height,

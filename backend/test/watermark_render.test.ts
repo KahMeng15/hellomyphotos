@@ -55,7 +55,7 @@ test('text watermark SVG leaves room for wide leading and trailing glyphs', asyn
     apply_to_downloads: true
   };
   const fontDir = path.resolve(process.cwd(), 'src/assets/fonts');
-  const { svg } = WatermarkService.buildTextSvg(template, 2000, 1000);
+  const { svg } = await WatermarkService.buildMeasuredTextSvg(template, 2000, 1000);
   const render = (source: string) => new Resvg(source, {
     font: { fontDirs: [fontDir], defaultFontFamily: 'Instrument Sans' }
   }).render().asPng();
