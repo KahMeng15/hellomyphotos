@@ -9,6 +9,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     const headers = new Headers();
     for (const name of [
       'content-type',
+      'content-length',
       'authorization',
       'cookie',
       'x-admin-password',
@@ -43,13 +44,13 @@ export const handle: Handle = async ({ event, resolve }) => {
       }
     }
 
+    const hasBody = event.request.method !== 'GET' && event.request.method !== 'HEAD';
     const response = await fetch(targetUrl.toString(), {
       method: event.request.method,
       headers,
-      body: event.request.method === 'GET' || event.request.method === 'HEAD'
-        ? undefined
-        : await event.request.arrayBuffer()
-    });
+      body: hasBody ? event.request.body : undefined,
+      ...(hasBody ? { duplex: 'half' } : {})
+    } as RequestInit);
 
     const responseHeaders = new Headers(response.headers);
     const hasEncoding = responseHeaders.has('content-encoding');
