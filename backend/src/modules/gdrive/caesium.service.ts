@@ -33,6 +33,52 @@ export const DEFAULT_CAESIUM_CONFIG: CaesiumConfig = {
 
 const SETTINGS_KEY = 'gdrive_caesium_default_config';
 
+export function buildCaesiumArgs(
+  config: Partial<CaesiumConfig>,
+  tempDir: string,
+  inputFilePath: string
+): string[] {
+  const args: string[] = [];
+
+  const mode = config.mode || 'lossy';
+  if (mode === 'lossless') {
+    args.push('--lossless');
+  } else if (mode === 'max_size' && config.max_size) {
+    args.push('--max-size', String(config.max_size).trim());
+  } else {
+    const quality = Math.min(100, Math.max(1, Number(config.quality) || 80));
+    args.push('-q', String(quality));
+  }
+
+  let hasResizeLimit = false;
+  if (config.width && Number(config.width) > 0) {
+    args.push('--width', String(Math.round(Number(config.width))));
+    hasResizeLimit = true;
+  }
+
+  if (config.height && Number(config.height) > 0) {
+    args.push('--height', String(Math.round(Number(config.height))));
+    hasResizeLimit = true;
+  }
+
+  if (hasResizeLimit) {
+    args.push('--no-upscale');
+  }
+
+  if (config.keep_exif !== false) {
+    args.push('-e');
+  }
+
+  if (config.keep_dates !== false) {
+    args.push('--keep-dates');
+  }
+
+  args.push('-O', 'all');
+  args.push('-o', tempDir);
+  args.push(inputFilePath);
+  return args;
+}
+
 export class CaesiumService {
   private static cachedBinaryPath: string | null = null;
 
@@ -164,38 +210,7 @@ export class CaesiumService {
 
     const expectedOutputFile = path.join(tempDir, fileName);
 
-    // Build caesiumclt command line arguments
-    const args: string[] = [];
-
-    const mode = config.mode || 'lossy';
-    if (mode === 'lossless') {
-      args.push('--lossless');
-    } else if (mode === 'max_size' && config.max_size) {
-      args.push('--max-size', String(config.max_size).trim());
-    } else {
-      const q = Math.min(100, Math.max(1, Number(config.quality) || 80));
-      args.push('-q', String(q));
-    }
-
-    if (config.width && Number(config.width) > 0) {
-      args.push('--width', String(Math.round(Number(config.width))), '--no-upscale');
-    }
-
-    if (config.height && Number(config.height) > 0) {
-      args.push('--height', String(Math.round(Number(config.height))), '--no-upscale');
-    }
-
-    if (config.keep_exif !== false) {
-      args.push('-e');
-    }
-
-    if (config.keep_dates !== false) {
-      args.push('--keep-dates');
-    }
-
-    args.push('-O', 'all');
-    args.push('-o', tempDir);
-    args.push(inputFilePath);
+    const args = buildCaesiumArgs(config, tempDir, inputFilePath);
 
     try {
       await execFileAsync(bin, args, { timeout: 60000 });
