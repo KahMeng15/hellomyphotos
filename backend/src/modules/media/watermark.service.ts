@@ -56,7 +56,10 @@ const defaultMediaDir = fs.existsSync('/app/media') ? '/app/media' : path.resolv
 const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || defaultMediaDir);
 import { STAGING_ROOT } from '../../utils/mediaPath';
 
-const FONTS_DIR = path.resolve(import.meta.dirname, '../../assets/fonts');
+const sourceFontsDir = path.resolve(import.meta.dirname, '../../assets/fonts');
+const FONTS_DIR = fs.existsSync(sourceFontsDir)
+  ? sourceFontsDir
+  : path.resolve(process.cwd(), 'src/assets/fonts');
 
 export class WatermarkService {
   /**
@@ -742,7 +745,8 @@ export class WatermarkService {
     const lineSpacingMultiplier = template.line_spacing || 1.2;
     const lineHeight = Math.round(fontSize * lineSpacingMultiplier);
     const textBlockHeight = lines.length * lineHeight;
-    const textBlockWidth = Math.round(maxLineChars * (fontSize * 0.52 + letterSpacing));
+    const textBlockWidth = Math.round(maxLineChars * (fontSize * 0.6 + letterSpacing));
+    const textSafetyMargin = fontSize;
 
     const padX = template.bg_box_enabled ? Math.max(Number(template.bg_box_padding_x) || 12, 4) : 0;
     const padY = template.bg_box_enabled ? Math.max(Number(template.bg_box_padding_y) || 8, 4) : 0;
@@ -753,19 +757,19 @@ export class WatermarkService {
     const contentWidth = textBlockWidth + (padX * 2);
     const contentHeight = textBlockHeight + (padY * 2);
 
-    const overlayWidth = contentWidth + (shadowMargin * 2);
+    const overlayWidth = contentWidth + (shadowMargin * 2) + (textSafetyMargin * 2);
     const overlayHeight = contentHeight + (shadowMargin * 2);
 
     // Text anchor in SVG
     const align = template.text_align || 'center';
     let textAnchor = 'middle';
-    let textX = shadowMargin + padX + Math.round(textBlockWidth / 2);
+    let textX = shadowMargin + textSafetyMargin + padX + Math.round(textBlockWidth / 2);
     if (align === 'left') {
       textAnchor = 'start';
-      textX = shadowMargin + padX;
+      textX = shadowMargin + textSafetyMargin + padX;
     } else if (align === 'right') {
       textAnchor = 'end';
-      textX = shadowMargin + padX + textBlockWidth;
+      textX = shadowMargin + textSafetyMargin + padX + textBlockWidth;
     }
 
     // Shadow filter
@@ -789,7 +793,7 @@ export class WatermarkService {
     // Background box
     let bgBoxSvg = '';
     if (template.bg_box_enabled) {
-      const boxX = shadowMargin;
+      const boxX = shadowMargin + textSafetyMargin;
       const boxY = shadowMargin;
       const boxW = contentWidth;
       const boxH = contentHeight;

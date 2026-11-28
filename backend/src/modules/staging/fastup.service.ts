@@ -217,6 +217,9 @@ export class ScopeSecurity {
 }
 
 export class FastUpService {
+  private static cacheDiskSizeRefresh: Promise<number> | null = null;
+  private static cacheDiskStaleSeeded = false;
+
   /**
    * Generates a 6-digit numeric OTP and pre-allocates a photographer session with scope.
    */
@@ -591,28 +594,56 @@ export class FastUpService {
   }
 
   /**
-   * Helper to calculate disk usage of a directory recursively with safety timeout.
+   * Calculates disk usage of a directory recursively.
    */
   static async getDirectorySizeBytes(dirPath: string): Promise<number> {
+    let entries: fs.Dirent[];
     try {
-      if (!fs.existsSync(dirPath)) return 0;
-      let total = 0;
-      const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
-        const full = path.join(dirPath, entry.name);
-        try {
-          if (entry.isDirectory()) {
-            total += await this.getDirectorySizeBytes(full);
-          } else if (entry.isFile()) {
-            const st = await fs.promises.stat(full);
-            total += st.size;
-          }
-        } catch {}
+      entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return 0;
+      throw error;
+    }
+
+    let total = 0;
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        total += await this.getDirectorySizeBytes(full);
+      } else if (entry.isFile()) {
+        const stat = await fs.promises.stat(full);
+        total += stat.size;
       }
-      return total;
-    } catch {
-      return 0;
+    }
+    return total;
+  }
+
+  private static async refreshCacheDiskBytes(): Promise<number> {
+    if (this.cacheDiskSizeRefresh) return this.cacheDiskSizeRefresh;
+
+    const refresh = (async () => {
+      const [size1080, size480] = await Promise.all([
+        this.getDirectorySizeBytes(path.join(CACHE_ROOT, '1080p')),
+        this.getDirectorySizeBytes(path.join(CACHE_ROOT, '480p'))
+      ]);
+      const size = size1080 + size480;
+      try {
+        await Promise.all([
+          redis.set('cache:fastup:cache_disk_bytes', String(size), 'EX', 300),
+          redis.set('cache:fastup:cache_disk_bytes:stale', String(size), 'EX', 86400)
+        ]);
+      } catch (error) {
+        console.warn('[FastUpService] Failed to cache cache-disk usage:', error);
+      }
+      return size;
+    })();
+
+    this.cacheDiskSizeRefresh = refresh;
+    try {
+      return await refresh;
+    } finally {
+      this.cacheDiskSizeRefresh = null;
     }
   }
 
@@ -632,25 +663,44 @@ export class FastUpService {
       query(`SELECT COUNT(*)::int as count, COALESCE(SUM(size_bytes), 0)::bigint as total_bytes FROM media_files WHERE (is_staged = false OR is_staged IS NULL)${filterClause}`, filterParams)
     ]);
 
-    // 2. Physical disk size for staging & cache (cached 60s in Redis to avoid repeated directory walks on polling)
+    // Serve stale cache-size data while refreshing it, so polling requests don't all walk the cache tree.
     let stagingDiskBytes = Number(stagingDbRes.rows[0].total_bytes);
     let cacheDiskBytes = 0;
     const cacheSizeKey = 'cache:fastup:cache_disk_bytes';
+    const staleCacheSizeKey = `${cacheSizeKey}:stale`;
     try {
       const cachedSize = await redis.get(cacheSizeKey);
       if (cachedSize !== null) {
-        cacheDiskBytes = Number(cachedSize) || 0;
+        const parsedSize = Number(cachedSize);
+        if (Number.isFinite(parsedSize) && parsedSize >= 0) {
+          cacheDiskBytes = parsedSize;
+          if (!this.cacheDiskStaleSeeded) {
+            try {
+              await redis.set(staleCacheSizeKey, String(parsedSize), 'EX', 86400);
+              this.cacheDiskStaleSeeded = true;
+            } catch (error) {
+              console.warn('[FastUpService] Failed to seed stale cache-disk usage:', error);
+            }
+          }
+        } else {
+          cacheDiskBytes = await this.refreshCacheDiskBytes();
+        }
       } else {
-        const c1080 = path.join(CACHE_ROOT, '1080p');
-        const c480 = path.join(CACHE_ROOT, '480p');
-        const [sz1080, sz480] = await Promise.all([
-          this.getDirectorySizeBytes(c1080),
-          this.getDirectorySizeBytes(c480)
-        ]);
-        cacheDiskBytes = sz1080 + sz480;
-        await redis.set(cacheSizeKey, String(cacheDiskBytes), 'EX', 60).catch(() => {});
+        const staleSize = await redis.get(staleCacheSizeKey);
+        const parsedStaleSize = staleSize === null ? Number.NaN : Number(staleSize);
+        if (Number.isFinite(parsedStaleSize) && parsedStaleSize >= 0) {
+          cacheDiskBytes = parsedStaleSize;
+          void this.refreshCacheDiskBytes().catch(error => {
+            console.error('[FastUpService] Failed to refresh cache-disk usage:', error);
+          });
+        } else {
+          cacheDiskBytes = await this.refreshCacheDiskBytes();
+        }
       }
-    } catch {}
+    } catch (error) {
+      console.warn('[FastUpService] Redis cache lookup failed; calculating cache-disk usage:', error);
+      cacheDiskBytes = await this.refreshCacheDiskBytes();
+    }
 
     // 3. Upload & Queue Processing counts
     const [

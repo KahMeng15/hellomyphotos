@@ -61,6 +61,7 @@ COPY package*.json ./
 RUN npm install --omit=dev \
     && rm -rf /root/.npm /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/src/assets/fonts ./src/assets/fonts
 COPY --from=builder /usr/local/bin/heic-primary-decode /usr/local/bin/heic-primary-decode
 COPY --from=builder /usr/local/bin/caesiumclt /usr/local/bin/caesiumclt
 EXPOSE 3000

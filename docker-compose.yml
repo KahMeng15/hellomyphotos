@@ -13,7 +13,8 @@ services:
       - BODY_SIZE_LIMIT=500M
       - PROTOCOL_HEADER=x-forwarded-proto
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 > /dev/null || exit 1"]
@@ -34,8 +35,10 @@ services:
       - DISABLE_WORKER=true
       - NODE_ENV=production
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./volumes/media_ro:/app/media:ro
       - ./volumes/cache_rw:/app/cache:rw
@@ -65,8 +68,10 @@ services:
       - FACIAL_RECOGNITION_CONCURRENCY=2
       - FACE_THUMBNAIL_CONCURRENCY=4
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./volumes/media_ro:/app/media:ro
       - ./volumes/cache_rw:/app/cache:rw

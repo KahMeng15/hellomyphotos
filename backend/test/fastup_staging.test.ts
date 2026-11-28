@@ -1,8 +1,9 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { ScopeSecurity } from '../src/modules/staging/fastup.service';
+import { FastUpService, ScopeSecurity } from '../src/modules/staging/fastup.service';
 import { StagingService, sanitizeSessionId } from '../src/modules/staging/staging.service';
 import { STAGING_ROOT } from '../src/utils/mediaPath';
 import { pool } from '../src/config/db';
@@ -40,6 +41,21 @@ test('ScopeSecurity enforces folder scopes and ancestor visibility', () => {
 
 test('ScopeSecurity.escapeLikePattern escapes SQL LIKE wildcards', () => {
   assert.equal(ScopeSecurity.escapeLikePattern('Event_2026%Test\\1'), 'Event\\_2026\\%Test\\\\1');
+});
+
+test('FastUpService counts nested cache files and ignores hidden entries', async () => {
+  const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'fastup-cache-size-'));
+  await fs.promises.mkdir(path.join(root, 'nested'));
+  await fs.promises.mkdir(path.join(root, '.hidden'));
+  await fs.promises.writeFile(path.join(root, 'visible.bin'), Buffer.alloc(7));
+  await fs.promises.writeFile(path.join(root, 'nested', 'photo.jpg'), Buffer.alloc(5));
+  await fs.promises.writeFile(path.join(root, '.hidden', 'ignored.bin'), Buffer.alloc(100));
+
+  try {
+    assert.equal(await FastUpService.getDirectorySizeBytes(root), 12);
+  } finally {
+    await fs.promises.rm(root, { recursive: true, force: true });
+  }
 });
 
 test('sanitizeSessionId strips dangerous characters and traversal segments', () => {
