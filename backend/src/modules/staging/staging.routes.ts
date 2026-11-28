@@ -250,6 +250,144 @@ export async function stagingRoutes(fastify: FastifyInstance) {
   });
 
   /**
+   * POST /api/staging/upload/check
+   * Pre-flight deduplication check for bad-network photographers.
+   * Allows clients to skip re-uploading files that already landed intact on the server.
+   */
+  fastify.post('/api/staging/upload/check', { preHandler: requireStagingAuth }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = (request.body || {}) as any;
+    const photog = (request as any).photographer;
+    const rawSessionId = body.sessionId || body.session_id || body.folderPath || photog?.folder_path || '';
+    const cleanSessionId = ScopeSecurity.normalizePath(rawSessionId);
+
+    if (!cleanSessionId) {
+      return reply.status(400).send({ error: 'sessionId is required' });
+    }
+    if (photog && !ScopeSecurity.isPathAllowed(cleanSessionId, photog.scopes)) {
+      return reply.status(403).send({
+        error: `Forbidden: Cannot access '${cleanSessionId}'. Outside allowed scope: ${photog.scopes.join(', ')}`
+      });
+    }
+
+    const files = Array.isArray(body.files) ? body.files : [];
+    try {
+      const result = await StagingService.checkExistingFiles(cleanSessionId, files);
+      return reply.send({ success: true, sessionId: cleanSessionId, ...result });
+    } catch (err: any) {
+      return reply.status(400).send({ error: err.message });
+    }
+  });
+
+  /**
+   * POST /api/staging/upload/init
+   * Initializes or resumes a chunked upload session for unreliable/slow networks.
+   */
+  fastify.post('/api/staging/upload/init', { preHandler: requireStagingAuth }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const body = (request.body || {}) as any;
+    const photog = (request as any).photographer;
+    const rawSessionId = body.sessionId || body.session_id || body.folderPath || photog?.folder_path || '';
+    const cleanSessionId = ScopeSecurity.normalizePath(rawSessionId);
+
+    if (!cleanSessionId || !body.fileName || !body.totalSize) {
+      return reply.status(400).send({ error: 'sessionId, fileName, and totalSize are required' });
+    }
+    if (photog && !ScopeSecurity.isPathAllowed(cleanSessionId, photog.scopes)) {
+      return reply.status(403).send({
+        error: `Forbidden: Cannot upload photos to '${cleanSessionId}'. Outside allowed scope: ${photog.scopes.join(', ')}`
+      });
+    }
+
+    try {
+      const res = await StagingService.initChunkedUpload({
+        sessionId: cleanSessionId,
+        fileName: String(body.fileName),
+        totalSize: Number(body.totalSize),
+        mimeType: body.mimeType ? String(body.mimeType) : undefined,
+        isFavorite: typeof body.isFavorite === 'boolean' ? body.isFavorite : undefined,
+        chunkSize: body.chunkSize ? Number(body.chunkSize) : undefined
+      });
+      return reply.send({ success: true, ...res });
+    } catch (err: any) {
+      return reply.status(400).send({ error: err.message });
+    }
+  });
+
+  /**
+   * PUT /api/staging/upload/chunk/:uploadId
+   * Uploads a single chunk (multipart file or raw stream) for a resumable upload.
+   */
+  fastify.put<{ Params: { uploadId: string } }>('/api/staging/upload/chunk/:uploadId', { preHandler: requireStagingAuth }, async (request, reply) => {
+    const { uploadId } = request.params;
+    const rawIdx = (request.query as any)?.index ?? request.headers['x-chunk-index'];
+    const chunkIndex = Number(rawIdx);
+    const photog = (request as any).photographer;
+
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0) {
+      return reply.status(400).send({ error: 'Valid chunk index (query ?index= or header x-chunk-index) is required' });
+    }
+
+    try {
+      let result;
+      if (request.isMultipart()) {
+        const part = await request.file();
+        if (!part) return reply.status(400).send({ error: 'Missing chunk file part' });
+        result = await StagingService.saveUploadChunk(uploadId, chunkIndex, part.file, photog);
+      } else {
+        result = await StagingService.saveUploadChunk(uploadId, chunkIndex, request.raw, photog);
+      }
+      return reply.send({ success: true, ...result });
+    } catch (err: any) {
+      const status = err.message?.startsWith('Forbidden:') ? 403 : 400;
+      return reply.status(status).send({ error: err.message });
+    }
+  });
+
+  /**
+   * GET /api/staging/upload/status/:uploadId
+   * Queries which chunks have already been received after a network interruption.
+   */
+  fastify.get<{ Params: { uploadId: string } }>('/api/staging/upload/status/:uploadId', { preHandler: requireStagingAuth }, async (request, reply) => {
+    try {
+      const status = await StagingService.getChunkedUploadStatus(request.params.uploadId, (request as any).photographer);
+      return reply.send({ success: true, ...status });
+    } catch (err: any) {
+      const code = err.message?.startsWith('Forbidden:') ? 403 : 404;
+      return reply.status(code).send({ error: err.message });
+    }
+  });
+
+  /**
+   * POST /api/staging/upload/complete/:uploadId
+   * Assembles received chunks atomically and finalizes the staging file.
+   */
+  fastify.post<{ Params: { uploadId: string } }>('/api/staging/upload/complete/:uploadId', { preHandler: requireStagingAuth }, async (request, reply) => {
+    const photog = (request as any).photographer;
+    try {
+      const res = await StagingService.completeChunkedUpload(request.params.uploadId, photog);
+      const clientIp = resolveClientIp(request);
+      FastUpService.logActivity({
+        eventType: 'upload_completed',
+        photographerName: photog?.photographer_name || 'FastUp Camera',
+        folderPath: res.folderPath,
+        fileName: res.fileName,
+        fileSizeBytes: res.sizeBytes,
+        ipAddress: clientIp,
+        status: 'success'
+      }).catch(() => {});
+
+      return reply.send({
+        success: true,
+        sessionId: res.sessionId,
+        count: 1,
+        files: [res]
+      });
+    } catch (err: any) {
+      const status = err.message?.startsWith('Forbidden:') ? 403 : 400;
+      return reply.status(status).send({ error: err.message });
+    }
+  });
+
+  /**
    * POST /api/staging/create-share
    * Generates an on-demand public share link for the staging session.
    */
@@ -430,10 +568,11 @@ export async function stagingRoutes(fastify: FastifyInstance) {
     const { id } = request.params;
     if (!id) return reply.status(400).send({ error: 'Media ID required' });
     try {
-      const alternates = await StagingService.getAlternates(id);
+      const alternates = await StagingService.getAlternates(id, (request as any).photographer);
       return reply.send({ success: true, alternates });
     } catch (err: any) {
-      return reply.status(500).send({ error: err.message });
+      const status = err.message?.startsWith('Forbidden:') ? 403 : 500;
+      return reply.status(status).send({ error: err.message });
     }
   });
 
@@ -445,10 +584,11 @@ export async function stagingRoutes(fastify: FastifyInstance) {
     const { id } = request.params;
     if (!id) return reply.status(400).send({ error: 'Media ID required' });
     try {
-      const result = await StagingService.setHero(id);
+      const result = await StagingService.setHero(id, (request as any).photographer);
       return reply.send(result);
     } catch (err: any) {
-      return reply.status(400).send({ error: err.message });
+      const status = err.message?.startsWith('Forbidden:') ? 403 : 400;
+      return reply.status(status).send({ error: err.message });
     }
   });
 
@@ -461,10 +601,11 @@ export async function stagingRoutes(fastify: FastifyInstance) {
     const { show } = (request.body || {}) as { show?: boolean };
     if (!id) return reply.status(400).send({ error: 'Media ID required' });
     try {
-      const result = await StagingService.toggleVisibility(id, show);
+      const result = await StagingService.toggleVisibility(id, show, (request as any).photographer);
       return reply.send(result);
     } catch (err: any) {
-      return reply.status(400).send({ error: err.message });
+      const status = err.message?.startsWith('Forbidden:') ? 403 : 400;
+      return reply.status(status).send({ error: err.message });
     }
   });
 
@@ -502,6 +643,8 @@ export async function stagingRoutes(fastify: FastifyInstance) {
 
     const folderPath = safeSessionId;
     const legacyPath = `staging/${safeSessionId}`;
+    const escapedFolder = ScopeSecurity.escapeLikePattern(folderPath);
+    const escapedLegacy = ScopeSecurity.escapeLikePattern(legacyPath);
     const view = ((request.query as any)?.view || 'curated').toLowerCase();
     const curatedFilter = view === 'curated' ? 'AND (is_hero = true OR burst_group_id IS NULL)' : '';
 
@@ -517,18 +660,18 @@ export async function stagingRoutes(fastify: FastifyInstance) {
                 ELSE 1 
               END as burst_count
        FROM media_files 
-       WHERE (folder_path = $1 OR folder_path LIKE $2 OR folder_path = $3 OR folder_path LIKE $4) ${curatedFilter}
+       WHERE (folder_path = $1 OR folder_path LIKE $2 ESCAPE '\\' OR folder_path = $3 OR folder_path LIKE $4 ESCAPE '\\') ${curatedFilter}
        ORDER BY created_at DESC`,
-      [folderPath, `${folderPath}/%`, legacyPath, `${legacyPath}/%`]
+      [folderPath, `${escapedFolder}/%`, legacyPath, `${escapedLegacy}/%`]
     );
 
     const sharesRes = await query(
       `SELECT id, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled,
               allow_view_mode_toggle, show_hidden_alternates, allow_hero_selection, default_staging_view, allow_favorites, only_favorites, created_at
        FROM shared_folders
-       WHERE (folder_path = $1 OR folder_path LIKE $2 OR folder_path = $3 OR folder_path LIKE $4) AND is_active = true
+       WHERE (folder_path = $1 OR folder_path LIKE $2 ESCAPE '\\' OR folder_path = $3 OR folder_path LIKE $4 ESCAPE '\\') AND is_active = true
        ORDER BY created_at DESC`,
-      [folderPath, `${folderPath}/%`, legacyPath, `${legacyPath}/%`]
+      [folderPath, `${escapedFolder}/%`, legacyPath, `${escapedLegacy}/%`]
     );
 
     const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');

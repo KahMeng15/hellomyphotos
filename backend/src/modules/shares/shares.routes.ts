@@ -689,10 +689,9 @@ export async function sharesRoutes(fastify: FastifyInstance) {
           SELECT m.id, m.folder_path, m.file_name, m.mime_type, m.size_bytes, m.blurhash, m.exif_json, 
                  m.has_1080p, m.has_480p, m.is_transcoded, m.transcoded_mp4_path, transcoded_webm_path, 
                  m.created_at, m.updated_at, m.img_width, m.img_height, m.is_favorite
-          FROM person_faces pf 
-          JOIN face_embeddings fe ON fe.id = pf.face_id 
+          FROM face_embeddings fe 
           JOIN media_files m ON m.id = fe.media_id 
-          WHERE pf.person_id = $1 AND m.file_name ILIKE $2 ESCAPE '\\'${searchFavCondition}
+          WHERE fe.person_id = $1 AND m.file_name ILIKE $2 ESCAPE '\\'${searchFavCondition}
           GROUP BY m.id
           ORDER BY m.file_name ASC
           LIMIT 300
@@ -1328,10 +1327,9 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       );
     } else if (share.person_id) {
       mediaCheck = await query(
-        `SELECT m.id, m.is_favorite FROM person_faces pf 
-         JOIN face_embeddings fe ON fe.id = pf.face_id 
+        `SELECT m.id, m.is_favorite FROM face_embeddings fe 
          JOIN media_files m ON m.id = fe.media_id 
-         WHERE pf.person_id = $1 AND m.id = $2 LIMIT 1`,
+         WHERE fe.person_id = $1 AND m.id = $2 LIMIT 1`,
         [share.person_id, id]
       );
     } else if (share.media_id) {

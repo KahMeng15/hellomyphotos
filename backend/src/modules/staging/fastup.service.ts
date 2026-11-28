@@ -117,6 +117,14 @@ export function resolveClientIp(request: any, explicitIp?: string): string {
 
 export class ScopeSecurity {
   /**
+   * Escapes SQL LIKE wildcards (%, _, \) so folder names containing underscores
+   * or percent signs are matched literally when used with ESCAPE '\'.
+   */
+  static escapeLikePattern(value: string): string {
+    return value.replace(/[\\%_]/g, '\\$&');
+  }
+
+  /**
    * Normalizes a folder path: removes leading/trailing slashes, resolves empty to '',
    * cleans any '..' or '.' segments to prevent path traversal.
    */
@@ -436,7 +444,7 @@ export class FastUpService {
    * Generates a new 6-digit OTP code for an existing photographer token session.
    */
   static async refreshOtp(tokenId: string, validityHours: number = 24) {
-    const newOtp = String(Math.floor(100000 + Math.random() * 900000));
+    const newOtp = crypto.randomInt(100000, 999999).toString();
     const hours = Math.max(1, validityHours || 24);
     const res = await query(
       `UPDATE photographer_tokens 
@@ -615,8 +623,9 @@ export class FastUpService {
    */
   static async getStats(sessionFilter?: string) {
     const cleanSession = sessionFilter?.trim() || null;
-    const filterClause = cleanSession ? ` AND (folder_path = $1 OR folder_path LIKE $1 || '/%')` : '';
-    const filterParams = cleanSession ? [cleanSession] : [];
+    const escapedSession = cleanSession ? ScopeSecurity.escapeLikePattern(cleanSession) : null;
+    const filterClause = cleanSession ? ` AND (folder_path = $1 OR folder_path LIKE $2 ESCAPE '\\')` : '';
+    const filterParams = cleanSession ? [cleanSession, `${escapedSession}/%`] : [];
 
     // 1. Storage metrics from DB
     const [stagingDbRes, mediaDbRes] = await Promise.all([
@@ -624,17 +633,24 @@ export class FastUpService {
       query(`SELECT COUNT(*)::int as count, COALESCE(SUM(size_bytes), 0)::bigint as total_bytes FROM media_files WHERE (is_staged = false OR is_staged IS NULL)${filterClause}`, filterParams)
     ]);
 
-    // 2. Physical disk size for staging & cache
+    // 2. Physical disk size for staging & cache (cached 60s in Redis to avoid repeated directory walks on polling)
     let stagingDiskBytes = Number(stagingDbRes.rows[0].total_bytes);
     let cacheDiskBytes = 0;
+    const cacheSizeKey = 'cache:fastup:cache_disk_bytes';
     try {
-      const c1080 = path.join(CACHE_ROOT, '1080p');
-      const c480 = path.join(CACHE_ROOT, '480p');
-      const [sz1080, sz480] = await Promise.all([
-        this.getDirectorySizeBytes(c1080),
-        this.getDirectorySizeBytes(c480)
-      ]);
-      cacheDiskBytes = sz1080 + sz480;
+      const cachedSize = await redis.get(cacheSizeKey);
+      if (cachedSize !== null) {
+        cacheDiskBytes = Number(cachedSize) || 0;
+      } else {
+        const c1080 = path.join(CACHE_ROOT, '1080p');
+        const c480 = path.join(CACHE_ROOT, '480p');
+        const [sz1080, sz480] = await Promise.all([
+          this.getDirectorySizeBytes(c1080),
+          this.getDirectorySizeBytes(c480)
+        ]);
+        cacheDiskBytes = sz1080 + sz480;
+        await redis.set(cacheSizeKey, String(cacheDiskBytes), 'EX', 60).catch(() => {});
+      }
     } catch {}
 
     // 3. Upload & Queue Processing counts
@@ -1201,27 +1217,31 @@ export class FastUpService {
     const dir480 = path.join(CACHE_ROOT, '480p');
     const dirWm = path.join(CACHE_ROOT, 'watermark_previews');
 
-    for (const f of filesRes.rows) {
-      const id = f.id;
-      try {
-        const p1080 = path.join(dir1080, `${id}.webp`);
-        if (fs.existsSync(p1080)) await fs.promises.unlink(p1080);
-      } catch {}
-      try {
-        const p480 = path.join(dir480, `${id}.webp`);
-        if (fs.existsSync(p480)) await fs.promises.unlink(p480);
-      } catch {}
-      try {
-        if (fs.existsSync(dirWm)) {
-          const wmFiles = await fs.promises.readdir(dirWm);
-          for (const wmF of wmFiles) {
-            if (wmF.startsWith(`${id}_`)) {
-              await fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {});
-            }
+    let wmFilesById = new Map<string, string[]>();
+    try {
+      if (fs.existsSync(dirWm)) {
+        const wmFiles = await fs.promises.readdir(dirWm);
+        for (const wmF of wmFiles) {
+          const sepIdx = wmF.indexOf('_');
+          if (sepIdx > 0) {
+            const mediaId = wmF.slice(0, sepIdx);
+            const list = wmFilesById.get(mediaId) || [];
+            list.push(wmF);
+            wmFilesById.set(mediaId, list);
           }
         }
-      } catch {}
-    }
+      }
+    } catch {}
+
+    await Promise.all(filesRes.rows.map(async (f) => {
+      const id = f.id;
+      await fs.promises.unlink(path.join(dir1080, `${id}.webp`)).catch(() => {});
+      await fs.promises.unlink(path.join(dir480, `${id}.webp`)).catch(() => {});
+      const wmMatches = wmFilesById.get(id);
+      if (wmMatches) {
+        await Promise.all(wmMatches.map(wmF => fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {})));
+      }
+    }));
 
     // 3. Remove DB records
     await query(

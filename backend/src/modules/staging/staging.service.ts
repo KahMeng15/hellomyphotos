@@ -125,6 +125,254 @@ export interface StagingSessionSummary {
 
 export class StagingService {
   /**
+   * Pre-flight deduplication check for bad-network photographers.
+   * Returns which files in a batch already exist in the staging session with matching size.
+   */
+  static async checkExistingFiles(
+    sessionId: string,
+    files: Array<{ fileName: string; sizeBytes?: number }>
+  ): Promise<{ existing: Array<{ fileName: string; id: string; sizeBytes: number }>; missing: string[] }> {
+    const safeSessionId = sanitizeSessionId(sessionId);
+    if (!safeSessionId) {
+      throw new Error('Invalid or missing sessionId');
+    }
+
+    const sanitizedNames = files.map(f => ({
+      rawName: f.fileName,
+      safeName: path.basename(f.fileName).replace(/[^a-zA-Z0-9_\-. ]/g, '_'),
+      sizeBytes: typeof f.sizeBytes === 'number' ? f.sizeBytes : undefined
+    }));
+
+    const dbRes = await query(
+      `SELECT id, file_name, size_bytes FROM media_files WHERE folder_path = $1 AND file_name = ANY($2::text[])`,
+      [safeSessionId, sanitizedNames.map(f => f.safeName)]
+    );
+
+    const byName = new Map<string, { id: string; sizeBytes: number }>();
+    for (const row of dbRes.rows) {
+      byName.set(row.file_name, { id: row.id, sizeBytes: Number(row.size_bytes) });
+    }
+
+    const existing: Array<{ fileName: string; id: string; sizeBytes: number }> = [];
+    const missing: string[] = [];
+
+    for (const item of sanitizedNames) {
+      const record = byName.get(item.safeName);
+      if (record && (item.sizeBytes === undefined || record.sizeBytes === item.sizeBytes)) {
+        const diskPath = path.join(STAGING_ROOT, safeSessionId, item.safeName);
+        try {
+          const st = await fs.promises.stat(diskPath);
+          if (st.size > 0 && (item.sizeBytes === undefined || st.size === item.sizeBytes)) {
+            existing.push({ fileName: item.rawName, id: record.id, sizeBytes: record.sizeBytes });
+            continue;
+          }
+        } catch {}
+      }
+      missing.push(item.rawName);
+    }
+
+    return { existing, missing };
+  }
+
+  /**
+   * Initializes or resumes a chunked upload session for bad-network resilience.
+   */
+  static async initChunkedUpload(params: {
+    sessionId: string;
+    fileName: string;
+    totalSize: number;
+    mimeType?: string;
+    isFavorite?: boolean;
+    chunkSize?: number;
+  }) {
+    const safeSessionId = sanitizeSessionId(params.sessionId);
+    if (!safeSessionId) throw new Error('Invalid or missing sessionId');
+
+    const safeFileName = path.basename(params.fileName).replace(/[^a-zA-Z0-9_\-. ]/g, '_');
+    if (!safeFileName) throw new Error('Invalid filename');
+
+    if (!Number.isFinite(params.totalSize) || params.totalSize <= 0) {
+      throw new Error('totalSize must be a positive number');
+    }
+
+    const chunkSize = Math.max(256 * 1024, Math.min(params.chunkSize || 2 * 1024 * 1024, 16 * 1024 * 1024));
+    // Deterministic uploadId per (session, filename, totalSize) so disconnected clients auto-resume the same upload
+    const uploadId = crypto
+      .createHash('sha256')
+      .update(`${safeSessionId}:${safeFileName}:${params.totalSize}`)
+      .digest('hex')
+      .slice(0, 32);
+
+    const chunkDir = path.join(STAGING_ROOT, '.chunks', uploadId);
+    await fs.promises.mkdir(chunkDir, { recursive: true });
+
+    const metaPath = path.join(chunkDir, 'meta.json');
+    const meta = {
+      uploadId,
+      sessionId: safeSessionId,
+      fileName: safeFileName,
+      totalSize: params.totalSize,
+      chunkSize,
+      mimeType: params.mimeType || getMimeType(safeFileName),
+      isFavorite: params.isFavorite,
+      updatedAt: new Date().toISOString()
+    };
+    await fs.promises.writeFile(metaPath, JSON.stringify(meta));
+
+    const status = await this.getChunkedUploadStatus(uploadId);
+    return {
+      ...status,
+      chunkSize,
+      sessionId: safeSessionId,
+      fileName: safeFileName
+    };
+  }
+
+  /**
+   * Validates uploadId, reads chunk session metadata, and enforces photographer scope.
+   */
+  private static async readAndAuthorizeChunkMeta(uploadId: string, photographer?: any) {
+    if (!/^[a-f0-9]{32}$/.test(uploadId)) throw new Error('Invalid uploadId');
+    const chunkDir = path.join(STAGING_ROOT, '.chunks', uploadId);
+    const metaRaw = await fs.promises.readFile(path.join(chunkDir, 'meta.json'), 'utf8').catch(() => null);
+    if (!metaRaw) throw new Error('Upload session not found or expired');
+    const meta = JSON.parse(metaRaw);
+    if (photographer && !ScopeSecurity.isPathAllowed(meta.sessionId, photographer.scopes)) {
+      throw new Error(`Forbidden: Cannot access upload for '${meta.sessionId}'. Outside allowed scope.`);
+    }
+    return { chunkDir, meta };
+  }
+
+  /**
+   * Saves a single chunk atomically for a resumable upload.
+   */
+  static async saveUploadChunk(uploadId: string, chunkIndex: number, streamOrBuffer: NodeJS.ReadableStream | Buffer, photographer?: any) {
+    if (!Number.isInteger(chunkIndex) || chunkIndex < 0) throw new Error('Invalid chunkIndex');
+    const { chunkDir } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+
+    const partPath = path.join(chunkDir, `.chunk_${chunkIndex}.part-${crypto.randomBytes(4).toString('hex')}`);
+    const finalChunkPath = path.join(chunkDir, `chunk_${chunkIndex}`);
+
+    try {
+      if (Buffer.isBuffer(streamOrBuffer)) {
+        await fs.promises.writeFile(partPath, streamOrBuffer);
+      } else {
+        const ws = fs.createWriteStream(partPath);
+        await pipeline(streamOrBuffer, ws);
+      }
+      const st = await fs.promises.stat(partPath);
+      if (st.size === 0) {
+        throw new Error('Empty chunk received (connection dropped)');
+      }
+      await fs.promises.rename(partPath, finalChunkPath);
+      return { uploadId, chunkIndex, bytesWritten: st.size };
+    } catch (err) {
+      await fs.promises.unlink(partPath).catch(() => {});
+      throw err;
+    }
+  }
+
+  /**
+   * Returns which chunks and total bytes have been received for an uploadId.
+   */
+  static async getChunkedUploadStatus(uploadId: string, photographer?: any) {
+    const { chunkDir, meta } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+
+    const entries = await fs.promises.readdir(chunkDir, { withFileTypes: true }).catch(() => []);
+    const receivedChunks: number[] = [];
+    let uploadedBytes = 0;
+
+    for (const entry of entries) {
+      if (entry.isFile() && entry.name.startsWith('chunk_')) {
+        const idx = Number(entry.name.slice(6));
+        if (Number.isInteger(idx) && idx >= 0) {
+          const st = await fs.promises.stat(path.join(chunkDir, entry.name)).catch(() => null);
+          if (st && st.size > 0) {
+            receivedChunks.push(idx);
+            uploadedBytes += st.size;
+          }
+        }
+      }
+    }
+    receivedChunks.sort((a, b) => a - b);
+
+    return {
+      uploadId,
+      sessionId: meta.sessionId,
+      fileName: meta.fileName,
+      totalSize: meta.totalSize,
+      uploadedBytes,
+      receivedChunks
+    };
+  }
+
+  /**
+   * Assembles all chunks into the final staging file atomically and indexes it.
+   */
+  static async completeChunkedUpload(uploadId: string, photographer?: any): Promise<StagingUploadResult> {
+    const { chunkDir, meta } = await this.readAndAuthorizeChunkMeta(uploadId, photographer);
+
+    const status = await this.getChunkedUploadStatus(uploadId, photographer);
+    if (status.receivedChunks.length === 0) {
+      throw new Error('No chunks uploaded yet');
+    }
+
+    // Verify contiguous chunk indices 0..N-1
+    for (let i = 0; i < status.receivedChunks.length; i++) {
+      if (status.receivedChunks[i] !== i) {
+        throw new Error(`Missing chunk index ${i}`);
+      }
+    }
+    if (status.uploadedBytes !== meta.totalSize) {
+      throw new Error(`Incomplete upload: received ${status.uploadedBytes} of ${meta.totalSize} bytes`);
+    }
+
+    const sessionDir = path.join(STAGING_ROOT, meta.sessionId);
+    await fs.promises.mkdir(sessionDir, { recursive: true });
+    const targetFilePath = path.join(sessionDir, meta.fileName);
+    const tempPartPath = path.join(sessionDir, `.${meta.fileName}.part-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
+
+    try {
+      const ws = fs.createWriteStream(tempPartPath);
+      try {
+        for (const idx of status.receivedChunks) {
+          const chunkPath = path.join(chunkDir, `chunk_${idx}`);
+          await new Promise<void>((resolve, reject) => {
+            const rs = fs.createReadStream(chunkPath);
+            rs.on('error', reject);
+            ws.on('error', reject);
+            rs.on('end', resolve);
+            rs.pipe(ws, { end: false });
+          });
+        }
+        await new Promise<void>((resolve, reject) => {
+          ws.on('error', reject);
+          ws.end(() => resolve());
+        });
+      } catch (err) {
+        ws.destroy();
+        throw err;
+      }
+
+      await fs.promises.rename(tempPartPath, targetFilePath);
+    } catch (err) {
+      await fs.promises.unlink(tempPartPath).catch(() => {});
+      throw err;
+    }
+
+    // Clean up chunk directory in background
+    fs.promises.rm(chunkDir, { recursive: true, force: true }).catch(() => {});
+
+    return this.finalizeUploadedFile(
+      meta.sessionId,
+      meta.fileName,
+      targetFilePath,
+      meta.mimeType,
+      meta.isFavorite
+    );
+  }
+
+  /**
    * Save an uploaded file to /app/staging/<sessionId>/<filename>
    * and index it in media_files.
    */
@@ -174,6 +422,19 @@ export class StagingService {
       throw streamErr;
     }
 
+    return this.finalizeUploadedFile(safeSessionId, safeFileName, targetFilePath, detectedMimeType, isFavorite);
+  }
+
+  /**
+   * Shared post-write finalization: EXIF extraction, DB upsert, cache invalidation, and background queue dispatch.
+   */
+  private static async finalizeUploadedFile(
+    safeSessionId: string,
+    safeFileName: string,
+    targetFilePath: string,
+    detectedMimeType?: string,
+    isFavorite?: boolean
+  ): Promise<StagingUploadResult> {
     const stat = await fs.promises.stat(targetFilePath);
     const mimeType = detectedMimeType && detectedMimeType !== 'application/octet-stream'
       ? detectedMimeType
@@ -181,7 +442,6 @@ export class StagingService {
 
     const inoPart = stat.ino ? `ino-${stat.ino}-` : '';
     const fileIdentifier = `${inoPart}sz-${stat.size}-mt-${Math.floor(stat.mtimeMs)}`;
-    // Unified overlay: store folderPath directly as the session path without 'staging/' prefix
     const folderPath = safeSessionId;
 
     let exifJson: any = null;
@@ -210,7 +470,6 @@ export class StagingService {
         width = exifJson.ImageWidth || exifJson.ExifImageWidth || exifJson.width || null;
         height = exifJson.ImageHeight || exifJson.ExifImageHeight || exifJson.height || null;
 
-        // If photo has 90 or 270 degree rotation, swap width and height so stored dimensions match visual portrait orientation
         const orient = exifJson.Orientation;
         const isRotated90 = (typeof orient === 'number' && [5, 6, 7, 8].includes(orient)) ||
           (typeof orient === 'string' && (orient.includes('90') || orient.includes('270') || orient.includes('Rotate 90') || orient.includes('Rotate 270')));
@@ -241,29 +500,36 @@ export class StagingService {
     // Upsert into media_files
     let mediaId: string;
     const existingRow = await query(
-      `SELECT id FROM media_files WHERE folder_path = $1 AND file_name = $2`,
+      `SELECT id, size_bytes, has_1080p, has_480p FROM media_files WHERE folder_path = $1 AND file_name = $2`,
       [folderPath, safeFileName]
     );
 
+    const sameSizeRetry = existingRow.rows.length > 0 && Number(existingRow.rows[0].size_bytes) === stat.size;
+
     if (existingRow.rows.length > 0) {
       mediaId = existingRow.rows[0].id;
+      const resetThumbs = !sameSizeRetry;
       if (typeof isFavorite === 'boolean') {
         await query(
           `UPDATE media_files 
            SET size_bytes = $1, mime_type = $2, file_identifier = $3, exif_json = COALESCE($4, exif_json),
                img_width = COALESCE($5, img_width), img_height = COALESCE($6, img_height),
-               has_1080p = false, has_480p = false, is_staged = true, is_favorite = $8, updated_at = NOW() 
+               has_1080p = CASE WHEN $9 THEN false ELSE has_1080p END,
+               has_480p = CASE WHEN $9 THEN false ELSE has_480p END,
+               is_staged = true, is_favorite = $8, updated_at = NOW() 
            WHERE id = $7`,
-          [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId, isFavorite]
+          [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId, isFavorite, resetThumbs]
         );
       } else {
         await query(
           `UPDATE media_files 
            SET size_bytes = $1, mime_type = $2, file_identifier = $3, exif_json = COALESCE($4, exif_json),
                img_width = COALESCE($5, img_width), img_height = COALESCE($6, img_height),
-               has_1080p = false, has_480p = false, is_staged = true, updated_at = NOW() 
+               has_1080p = CASE WHEN $8 THEN false ELSE has_1080p END,
+               has_480p = CASE WHEN $8 THEN false ELSE has_480p END,
+               is_staged = true, updated_at = NOW() 
            WHERE id = $7`,
-          [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId]
+          [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId, resetThumbs]
         );
       }
     } else {
@@ -284,19 +550,25 @@ export class StagingService {
       ON CONFLICT (folder_path) DO NOTHING
     `, [folderPath]).catch(() => {});
 
-    // Invalidate directory cache
-    await deleteKeysByPattern('folder_dirs_v2:*').catch(() => {});
+    // Non-blocking directory cache invalidation so slow-network clients get immediate 200 OK
+    deleteKeysByPattern('folder_dirs_v2:*').catch(() => {});
 
-    // Dispatch background processing to BullMQ workers
-    const jobData = {
-      mediaId,
-      fullPath: targetFilePath,
-      mimeType
-    };
+    // Dispatch background processing to BullMQ workers (skip redundant re-processing on identical retry)
+    if (!sameSizeRetry || !existingRow.rows[0].has_1080p || !existingRow.rows[0].has_480p) {
+      const jobData = {
+        mediaId,
+        fullPath: targetFilePath,
+        mimeType
+      };
 
-    dispatchMediaFile(jobData).catch(err => {
-      console.warn(`[Staging] BullMQ dispatch warning for ${safeFileName}:`, err.message);
-    });
+      dispatchMediaFile(jobData).catch(err => {
+        console.warn(`[Staging] BullMQ dispatch warning for ${safeFileName}:`, err.message);
+      });
+
+      if (process.env.DISABLE_WORKER === 'true' && !process.env.IS_WORKER) {
+        MediaService.processImage(mediaId, targetFilePath).catch(() => {});
+      }
+    }
 
     // Also trigger Google Drive upload if an active sync exists for this staging session (or parent staging session)
     if (safeFileName.toLowerCase().endsWith('.jpg') || safeFileName.toLowerCase().endsWith('.jpeg')) {
@@ -326,11 +598,6 @@ export class StagingService {
           });
         }
       }).catch(() => {});
-    }
-
-    // Also trigger thumbnail generation immediately as fallback if running without worker
-    if (process.env.DISABLE_WORKER === 'true' && !process.env.IS_WORKER) {
-      MediaService.processImage(mediaId, targetFilePath).catch(() => {});
     }
 
     // Schedule server-side burst evaluation and curation
@@ -463,15 +730,15 @@ export class StagingService {
            WHERE folder_path = $1 AND (has_480p = false OR has_1080p = false)`,
           [folderPath]
         );
-        for (const f of pendingFiles.rows) {
-          const fullPath = resolveMediaFullPath(f.folder_path, f.file_name);
-          if (f.mime_type.startsWith('image/')) {
-            await thumbnailQueue.add(
-              'generate-thumbnail',
-              { mediaId: f.id, fullPath, mimeType: f.mime_type, skipCascade: true },
-              { priority: 1 }
-            ).catch(() => {});
-          }
+        const bulkJobs = pendingFiles.rows
+          .filter(f => f.mime_type.startsWith('image/'))
+          .map(f => ({
+            name: 'generate-thumbnail',
+            data: { mediaId: f.id, fullPath: resolveMediaFullPath(f.folder_path, f.file_name), mimeType: f.mime_type, skipCascade: true },
+            opts: { priority: 1 }
+          }));
+        if (bulkJobs.length > 0) {
+          await thumbnailQueue.addBulk(bulkJobs).catch(() => {});
         }
       } catch (err: any) {
         console.warn('[Staging] Failed to prioritize session thumbnails:', err.message);
@@ -615,22 +882,28 @@ export class StagingService {
     if (fs.existsSync(STAGING_ROOT)) {
       try {
         const folders = await this.listFolders();
-        for (const rel of folders) {
-          const fullDir = path.join(STAGING_ROOT, rel);
-          try {
-            if (!fs.existsSync(fullDir)) continue;
-            const stat = await fs.promises.stat(fullDir);
-            if (!stat.isDirectory()) continue;
-            sessionMap.set(rel, {
-              sessionId: rel,
-              folderPath: `staging/${rel}`,
-              photoCount: 0,
-              sizeBytes: 0,
-              createdAt: stat.birthtime.toISOString(),
-              lastModifiedAt: stat.mtime.toISOString(),
-              shares: []
-            });
-          } catch {}
+        const statsResults = await Promise.all(
+          folders.map(async (rel) => {
+            const fullDir = path.join(STAGING_ROOT, rel);
+            try {
+              const stat = await fs.promises.stat(fullDir);
+              return stat.isDirectory() ? { rel, stat } : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+        for (const item of statsResults) {
+          if (!item) continue;
+          sessionMap.set(item.rel, {
+            sessionId: item.rel,
+            folderPath: `staging/${item.rel}`,
+            photoCount: 0,
+            sizeBytes: 0,
+            createdAt: item.stat.birthtime.toISOString(),
+            lastModifiedAt: item.stat.mtime.toISOString(),
+            shares: []
+          });
         }
       } catch (err: any) {
         console.error('[Staging] Failed to scan STAGING_ROOT folders:', err.message);
@@ -731,30 +1004,31 @@ export class StagingService {
     const dir480 = path.join(CACHE_ROOT, '480p');
     const dirWm = path.join(CACHE_ROOT, 'watermark_previews');
 
-    for (const f of filesRes.rows) {
-      const id = f.id;
-      try {
-        const p1080 = path.join(dir1080, `${id}.webp`);
-        if (fs.existsSync(p1080)) await fs.promises.unlink(p1080);
-      } catch {}
-
-      try {
-        const p480 = path.join(dir480, `${id}.webp`);
-        if (fs.existsSync(p480)) await fs.promises.unlink(p480);
-      } catch {}
-
-      // Delete watermarked cached previews
-      try {
-        if (fs.existsSync(dirWm)) {
-          const wmFiles = await fs.promises.readdir(dirWm);
-          for (const wmF of wmFiles) {
-            if (wmF.startsWith(`${id}_`)) {
-              await fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {});
-            }
+    const wmFilesById = new Map<string, string[]>();
+    try {
+      if (fs.existsSync(dirWm)) {
+        const wmFiles = await fs.promises.readdir(dirWm);
+        for (const wmF of wmFiles) {
+          const sepIdx = wmF.indexOf('_');
+          if (sepIdx > 0) {
+            const mediaId = wmF.slice(0, sepIdx);
+            const list = wmFilesById.get(mediaId) || [];
+            list.push(wmF);
+            wmFilesById.set(mediaId, list);
           }
         }
-      } catch {}
-    }
+      }
+    } catch {}
+
+    await Promise.all(filesRes.rows.map(async (f) => {
+      const id = f.id;
+      await fs.promises.unlink(path.join(dir1080, `${id}.webp`)).catch(() => {});
+      await fs.promises.unlink(path.join(dir480, `${id}.webp`)).catch(() => {});
+      const wmMatches = wmFilesById.get(id);
+      if (wmMatches) {
+        await Promise.all(wmMatches.map(wmF => fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {})));
+      }
+    }));
 
     // 3. Remove DB records
     await query(`DELETE FROM shared_folders WHERE folder_path = $1 OR folder_path LIKE $2`, [folderPath, `${folderPath}/%`]);
@@ -1039,10 +1313,13 @@ export class StagingService {
   /**
    * Fetch all peer photos in a burst group.
    */
-  static async getAlternates(mediaId: string): Promise<any[]> {
+  static async getAlternates(mediaId: string, photographer?: any): Promise<any[]> {
     const mediaRes = await query(`SELECT id, burst_group_id, folder_path FROM media_files WHERE id = $1`, [mediaId]);
     if (mediaRes.rows.length === 0) return [];
     const current = mediaRes.rows[0];
+    if (photographer && !ScopeSecurity.isPathAllowed(current.folder_path, photographer.scopes)) {
+      throw new Error(`Forbidden: Media in folder '${current.folder_path}' is outside your allowed scopes`);
+    }
 
     if (!current.burst_group_id) {
       const single = await query(
@@ -1078,12 +1355,15 @@ export class StagingService {
   /**
    * Promote a specific photo to become the primary Hero of its burst group.
    */
-  static async setHero(mediaId: string): Promise<{ success: boolean; heroId: string; burstGroupId: string | null }> {
+  static async setHero(mediaId: string, photographer?: any): Promise<{ success: boolean; heroId: string; burstGroupId: string | null }> {
     const mediaRes = await query(`SELECT id, burst_group_id, folder_path FROM media_files WHERE id = $1`, [mediaId]);
     if (mediaRes.rows.length === 0) {
       throw new Error('Media not found');
     }
     const current = mediaRes.rows[0];
+    if (photographer && !ScopeSecurity.isPathAllowed(current.folder_path, photographer.scopes)) {
+      throw new Error(`Forbidden: Media in folder '${current.folder_path}' is outside your allowed scopes`);
+    }
     if (!current.burst_group_id) {
       await query(`UPDATE media_files SET is_hero = true WHERE id = $1`, [mediaId]);
       return { success: true, heroId: mediaId, burstGroupId: null };
@@ -1098,12 +1378,15 @@ export class StagingService {
   /**
    * Toggle visibility (is_hero) of an alternate photo in a burst group.
    */
-  static async toggleVisibility(mediaId: string, show?: boolean): Promise<{ success: boolean; mediaId: string; is_hero: boolean; burstGroupId: string | null }> {
+  static async toggleVisibility(mediaId: string, show?: boolean, photographer?: any): Promise<{ success: boolean; mediaId: string; is_hero: boolean; burstGroupId: string | null }> {
     const mediaRes = await query(`SELECT id, burst_group_id, folder_path, is_hero FROM media_files WHERE id = $1`, [mediaId]);
     if (mediaRes.rows.length === 0) {
       throw new Error('Media not found');
     }
     const current = mediaRes.rows[0];
+    if (photographer && !ScopeSecurity.isPathAllowed(current.folder_path, photographer.scopes)) {
+      throw new Error(`Forbidden: Media in folder '${current.folder_path}' is outside your allowed scopes`);
+    }
     const newIsHero = typeof show === 'boolean' ? show : !current.is_hero;
 
     await query(`UPDATE media_files SET is_hero = $1 WHERE id = $2`, [newIsHero, mediaId]);
@@ -1138,5 +1421,44 @@ export class StagingService {
     const nextFav = typeof isFavorite === 'boolean' ? isFavorite : !currentFav;
     await query(`UPDATE media_files SET is_favorite = $1, updated_at = NOW() WHERE id = $2`, [nextFav, mediaId]);
     return { success: true, id: mediaId, is_favorite: nextFav };
+  }
+
+  /**
+   * Prunes orphaned chunked upload directories (.chunks) and temporary upload buffers (.tmp)
+   * older than maxAgeMs to prevent disk bloat from permanently disconnected photographers.
+   */
+  static async cleanupStaleTempUploads(maxAgeMs: number = 48 * 60 * 60 * 1000): Promise<{ removedChunks: number; removedTmp: number }> {
+    const cutoff = Date.now() - maxAgeMs;
+    let removedChunks = 0;
+    let removedTmp = 0;
+
+    const chunksRoot = path.join(STAGING_ROOT, '.chunks');
+    const chunkEntries = await fs.promises.readdir(chunksRoot, { withFileTypes: true }).catch(() => []);
+    for (const entry of chunkEntries) {
+      if (!entry.isDirectory()) continue;
+      const dirPath = path.join(chunksRoot, entry.name);
+      try {
+        const st = await fs.promises.stat(dirPath);
+        if (st.mtimeMs < cutoff) {
+          await fs.promises.rm(dirPath, { recursive: true, force: true });
+          removedChunks++;
+        }
+      } catch {}
+    }
+
+    const tmpRoot = path.join(STAGING_ROOT, '.tmp');
+    const tmpEntries = await fs.promises.readdir(tmpRoot, { withFileTypes: true }).catch(() => []);
+    for (const entry of tmpEntries) {
+      const itemPath = path.join(tmpRoot, entry.name);
+      try {
+        const st = await fs.promises.stat(itemPath);
+        if (st.mtimeMs < cutoff) {
+          await fs.promises.rm(itemPath, { recursive: true, force: true });
+          removedTmp++;
+        }
+      } catch {}
+    }
+
+    return { removedChunks, removedTmp };
   }
 }

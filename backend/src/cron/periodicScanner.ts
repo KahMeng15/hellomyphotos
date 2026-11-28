@@ -122,4 +122,18 @@ async function scheduleNext(): Promise<void> {
   }
 }
 
-setTimeout(scheduleNext, 10_000);
+setTimeout(scheduleNext, 10_000).unref();
+
+// Prune stale resumable upload chunks & temp buffers every 6 hours
+const STALE_UPLOAD_CLEANUP_MS = 6 * 60 * 60 * 1000;
+setInterval(async () => {
+  try {
+    const { StagingService } = await import('../modules/staging/staging.service');
+    const res = await StagingService.cleanupStaleTempUploads();
+    if (res.removedChunks > 0 || res.removedTmp > 0) {
+      console.log(`[Cron] Cleaned up ${res.removedChunks} stale chunk dirs and ${res.removedTmp} temp upload files`);
+    }
+  } catch (err) {
+    console.error('[Cron] Error cleaning up stale staging temp uploads:', err);
+  }
+}, STALE_UPLOAD_CLEANUP_MS).unref();

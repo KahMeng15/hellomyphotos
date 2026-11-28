@@ -126,7 +126,7 @@ export interface ReconcileData {
   }>;
 }
 
-function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
+export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
   const headers: Record<string, string> = { ...extraHeaders };
   if (typeof localStorage !== 'undefined') {
     const token = localStorage.getItem('token');
@@ -234,7 +234,10 @@ export async function retryFastUpFailedJobs() {
 export async function reconcileStagingSession(sessionId: string, mediaFolder?: string): Promise<ReconcileData> {
   const p = new URLSearchParams({ sessionId });
   if (mediaFolder) p.set('mediaFolder', mediaFolder);
-  const res = await fetch(`${API_BASE}/api/admin/fastup/reconcile?${p.toString()}`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/api/admin/fastup/reconcile?${p.toString()}`, {
+    headers: getAuthHeaders(),
+    credentials: 'include'
+  });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to reconcile session');
   return data;
@@ -243,7 +246,7 @@ export async function reconcileStagingSession(sessionId: string, mediaFolder?: s
 export async function relinkStagingFolder(sourceStagingPath: string, targetMediaPath: string) {
   const res = await fetch(`${API_BASE}/api/admin/fastup/relink`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'include',
     body: JSON.stringify({ sourceStagingPath, targetMediaPath })
   });
@@ -255,7 +258,7 @@ export async function relinkStagingFolder(sourceStagingPath: string, targetMedia
 export async function toggleHideStagingSession(sessionId: string, hide: boolean) {
   const res = await fetch(`${API_BASE}/api/admin/fastup/sessions/${encodeURIComponent(sessionId)}/hide`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'include',
     body: JSON.stringify({ hide })
   });
@@ -267,6 +270,7 @@ export async function toggleHideStagingSession(sessionId: string, hide: boolean)
 export async function purgeStagingSession(sessionId: string) {
   const res = await fetch(`${API_BASE}/api/admin/fastup/sessions/${encodeURIComponent(sessionId)}/purge`, {
     method: 'DELETE',
+    headers: getAuthHeaders(),
     credentials: 'include'
   });
   const data = await res.json();
@@ -281,7 +285,10 @@ export interface FastUpNoticeSettings {
 }
 
 export async function fetchFastUpNotice(): Promise<FastUpNoticeSettings> {
-  const res = await fetch(`${API_BASE}/api/admin/fastup/notice`, { credentials: 'include' });
+  const res = await fetch(`${API_BASE}/api/admin/fastup/notice`, {
+    headers: getAuthHeaders(),
+    credentials: 'include'
+  });
   if (!res.ok) throw new Error('Failed to fetch staging notice settings');
   return res.json();
 }
@@ -289,7 +296,7 @@ export async function fetchFastUpNotice(): Promise<FastUpNoticeSettings> {
 export async function updateFastUpNotice(settings: FastUpNoticeSettings): Promise<{ success: boolean; notice: FastUpNoticeSettings }> {
   const res = await fetch(`${API_BASE}/api/admin/fastup/notice`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     credentials: 'include',
     body: JSON.stringify(settings)
   });

@@ -487,6 +487,7 @@
       const isWatermarked = shareGlobalEnforced || Boolean(shareWatermarkTemplateId);
       const allowFavs = shareFavoritesMode === 'all_editable';
       const onlyFavs = shareFavoritesMode === 'only_readonly';
+      const allowFilterFavs = !onlyFavs;
       const token = await createPersonShare(
         data.id,
         shareAllowDownloadImages,
@@ -498,7 +499,7 @@
         sharePassword.trim() || null,
         shareLabel.trim() || null,
         null,
-        false,
+        allowFilterFavs,
         onlyFavs
       );
       toast.success('Share link created successfully!');
@@ -638,7 +639,7 @@
         allowDownloadImages: editAllowDownloadImages,
         allowDownloadFolder: editAllowDownloadFolder,
         allowFavorites: allowFavs,
-        allowFilterFavorites: false,
+        allowFilterFavorites: !onlyFavs,
         onlyFavorites: onlyFavs,
         isActive: editIsActive,
         password: editSharePassword.trim() || undefined,

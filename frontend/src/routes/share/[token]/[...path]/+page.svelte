@@ -443,7 +443,11 @@ import { slide } from 'svelte/transition';
   let personName = $derived(data.person ? (data.person.name || 'Unnamed Person') : null);
 
   let displayedDirectories = $derived(!personName ? (isSearching ? searchDirectories : (data.directories || [])) : []);
-  let displayedFiles = $derived(isSearching ? searchFiles : (data.files || []));
+  let localFiles = $state<any[]>(data.files || []);
+  $effect(() => {
+    localFiles = data.files || [];
+  });
+  let displayedFiles = $derived(isSearching ? searchFiles : localFiles);
 
   let stagingViewMode = $state<'curated' | 'all'>(loadPref<'curated' | 'all'>('shareStagingViewMode', (data.share as any)?.default_staging_view || 'all'));
   let hasQueryFavorites = $derived(
@@ -494,8 +498,9 @@ import { slide } from 'svelte/transition';
   }));
 
   function handleFavoriteUpdated(updatedId: string, isFav: boolean) {
-    if (data.files) {
-      data.files = data.files.map((f: any) => f.id === updatedId ? { ...f, is_favorite: isFav } : f);
+    localFiles = localFiles.map((f: any) => f.id === updatedId ? { ...f, is_favorite: isFav } : f);
+    if (searchFiles.length > 0) {
+      searchFiles = searchFiles.map((f: any) => f.id === updatedId ? { ...f, is_favorite: isFav } : f);
     }
   }
 
@@ -516,19 +521,17 @@ import { slide } from 'svelte/transition';
   }
 
   function handleHeroUpdated(updatedHeroId: string, isVisible?: boolean) {
-    if (data.files) {
-      if (typeof isVisible === 'boolean') {
-        data.files = data.files.map((f: any) => f.id === updatedHeroId ? { ...f, is_hero: isVisible } : f);
-      } else {
-        const target = data.files.find((f: any) => f.id === updatedHeroId);
-        if (target && target.burst_group_id) {
-          data.files = data.files.map((f: any) => {
-            if (f.burst_group_id === target.burst_group_id) {
-              return { ...f, is_hero: f.id === updatedHeroId };
-            }
-            return f;
-          });
-        }
+    if (typeof isVisible === 'boolean') {
+      localFiles = localFiles.map((f: any) => f.id === updatedHeroId ? { ...f, is_hero: isVisible } : f);
+    } else {
+      const target = localFiles.find((f: any) => f.id === updatedHeroId);
+      if (target && target.burst_group_id) {
+        localFiles = localFiles.map((f: any) => {
+          if (f.burst_group_id === target.burst_group_id) {
+            return { ...f, is_hero: f.id === updatedHeroId };
+          }
+          return f;
+        });
       }
     }
   }
@@ -2268,6 +2271,8 @@ import { slide } from 'svelte/transition';
     .header-content.frozen-mobile .header-right {
       width: auto;
       flex: 1;
+      flex-direction: row;
+      align-items: center;
       justify-content: flex-start;
     }
     .header-content.frozen-mobile .count {
@@ -2275,18 +2280,17 @@ import { slide } from 'svelte/transition';
     }
     .header-right {
       display: flex;
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
       width: 100%;
-      flex-wrap: nowrap;
     }
     .count {
-      text-align: right;
-      white-space: nowrap;
-      margin-left: auto;
+      text-align: left;
+      justify-content: flex-start !important;
+      margin-left: 0;
       font-size: 0.8rem;
-      padding-left: 6px;
+      padding-left: 0;
       flex-shrink: 0;
     }
     .grid.small-square {

@@ -194,6 +194,7 @@
       const isWatermarked = Boolean(createWatermarkTemplateId) || createWatermarkEnabled;
       const allowFavs = createFavoritesMode === 'all_editable';
       const onlyFavs = createFavoritesMode === 'only_readonly';
+      const allowFilterFavs = !onlyFavs;
 
       const token = await createShare(
         folderParam, 
@@ -207,7 +208,7 @@
         createPassword.trim() || null,
         createLabel.trim() || null,
         null,
-        false,
+        allowFilterFavs,
         onlyFavs
       );
 
@@ -310,7 +311,7 @@
         allow_download_images: editAllowDownloadImages,
         allow_download_folder: editAllowDownloadFolder,
         allow_favorites: allowFavs,
-        allow_filter_favorites: false,
+        allow_filter_favorites: !onlyFavs,
         only_favorites: onlyFavs,
         watermark_enabled: isWatermarked,
         watermark_template_id: editWatermarkTemplateId || null,

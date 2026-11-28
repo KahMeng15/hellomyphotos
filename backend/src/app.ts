@@ -22,7 +22,9 @@ import { getDbStatus } from './config/db';
 
 export const app = Fastify({
   logger: true,
-  trustProxy: true
+  trustProxy: true,
+  requestTimeout: 10 * 60 * 1000, // 10 minutes for slow-network RAW/video uploads
+  keepAliveTimeout: 65000
 });
 
 app.addHook('onRequest', async (request) => {
@@ -75,7 +77,7 @@ app.register(cors, {
     return cb(null, false);
   },
   credentials: true,
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-password', 'x-api-key', 'x-staging-key', 'x-photographer-token', 'x-session-id', 'x-forwarded-proto'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-admin-password', 'x-api-key', 'x-staging-key', 'x-photographer-token', 'x-session-id', 'x-chunk-index', 'content-range', 'x-forwarded-proto'],
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']
 });
 

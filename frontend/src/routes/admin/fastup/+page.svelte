@@ -19,6 +19,7 @@
     purgeStagingSession,
     fetchFastUpNotice,
     updateFastUpNotice,
+    getAuthHeaders,
     type PhotographerToken,
     type FastUpStats,
     type ReconcileData,
@@ -209,9 +210,9 @@
   async function loadAvailableSessions() {
     try {
       const [sessRes, foldRes, adminFoldRes] = await Promise.all([
-        fetch(`${API_BASE}/api/staging/sessions`, { credentials: 'include' }).catch(() => null),
-        fetch(`${API_BASE}/api/staging/folders`, { credentials: 'include' }).catch(() => null),
-        fetch(`${API_BASE}/api/admin/fastup/folders`, { credentials: 'include' }).catch(() => null)
+        fetch(`${API_BASE}/api/staging/sessions`, { headers: getAuthHeaders(), credentials: 'include' }).catch(() => null),
+        fetch(`${API_BASE}/api/staging/folders`, { headers: getAuthHeaders(), credentials: 'include' }).catch(() => null),
+        fetch(`${API_BASE}/api/admin/fastup/folders`, { headers: getAuthHeaders(), credentials: 'include' }).catch(() => null)
       ]);
 
       const sessionList: string[] = [];
@@ -273,7 +274,7 @@
     try {
       const res = await fetch(`${API_BASE}/api/staging/folders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'include',
         body: JSON.stringify({ folderPath: newFolderName.trim() })
       });
@@ -674,16 +675,27 @@
     }
   }
 
+  function pollVisibleData() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (activeTab === 'pairing') {
+      refreshTokens();
+      refreshStats();
+    } else if (activeTab === 'stats') {
+      refreshStats();
+    }
+  }
+
   onMount(() => {
     loadInitialData();
-    pollTimer = setInterval(() => {
-      refreshStats();
-      refreshTokens();
-    }, 8000);
+    pollTimer = setInterval(pollVisibleData, 8000);
+    document.addEventListener('visibilitychange', pollVisibleData);
   });
 
   onDestroy(() => {
     if (pollTimer) clearInterval(pollTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', pollVisibleData);
+    }
   });
 </script>
 
