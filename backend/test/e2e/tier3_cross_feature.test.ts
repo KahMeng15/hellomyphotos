@@ -168,7 +168,7 @@ export async function runTier3Tests(): Promise<{ passed: number; failed: number;
     }
 
     // 4. Update share to toggle allow_filter_favorites
-    const updateRes = await fetch(`${url}/api/shares/${foundShare.id}`, {
+    const updateRes = await fetch(`${url}/api/shares/${token}`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({
