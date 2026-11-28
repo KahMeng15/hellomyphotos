@@ -119,14 +119,38 @@ export async function runTier3Tests(): Promise<{ passed: number; failed: number;
     const token = shareData.shareToken || shareData.share_token;
     if (!token) throw new Error('Share creation did not return a shareToken');
 
-    // 2. Fetch public share metadata: should indicate password protection and permission flags
-    const publicMetaRes = await fetch(`${url}/api/shares/${token}`);
+    // 2. Unauthenticated GET on password-protected share should return 401 passwordRequired
+    const lockedRes = await fetch(`${url}/api/shares/${token}`);
+    if (lockedRes.status !== 401) {
+      throw new Error(`Expected 401 for locked password-protected share, got ${lockedRes.status}`);
+    }
+    const lockedData = await lockedRes.json();
+    if (!lockedData.passwordRequired) {
+      throw new Error('Expected passwordRequired to be true on locked share');
+    }
+
+    // 2b. Unlock the share with the password and capture the session cookie
+    const unlockRes = await fetch(`${url}/api/shares/${token}/unlock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'SecureSharePassword123!' })
+    });
+    if (!unlockRes.ok) throw new Error(`Share unlock failed with ${unlockRes.status}`);
+    const setCookieHeader = unlockRes.headers.get('set-cookie') || '';
+    const shareCookie = setCookieHeader.split(';')[0];
+    if (!shareCookie) throw new Error('Share unlock did not set an unlock cookie');
+
+    // 2c. Fetch unlocked share metadata: should indicate password protection and permission flags
+    const publicMetaRes = await fetch(`${url}/api/shares/${token}`, {
+      headers: { Cookie: shareCookie }
+    });
     if (!publicMetaRes.ok) throw new Error(`Public share get failed with ${publicMetaRes.status}`);
     const publicMeta = await publicMetaRes.json();
+    const shareObj = publicMeta.share || publicMeta;
 
-    if (!publicMeta.has_password) throw new Error('Expected has_password to be true');
-    if (!publicMeta.allow_favorites) throw new Error('Expected allow_favorites to be true');
-    if (!publicMeta.allow_filter_favorites) throw new Error('Expected allow_filter_favorites to be true');
+    if (!shareObj.has_password) throw new Error('Expected has_password to be true');
+    if (!shareObj.allow_favorites) throw new Error('Expected allow_favorites to be true');
+    if (!shareObj.allow_filter_favorites) throw new Error('Expected allow_filter_favorites to be true');
 
     // 3. Admin share list should return the internal label and allow_filter_favorites setting
     const adminSharesRes = await fetch(`${url}/api/admin/shares`, { headers });
@@ -151,9 +175,13 @@ export async function runTier3Tests(): Promise<{ passed: number; failed: number;
     });
     if (!updateRes.ok) throw new Error(`Failed to update share allow_filter_favorites: ${updateRes.status}`);
 
-    const verifyUpdateRes = await fetch(`${url}/api/shares/${token}`);
+    const verifyUpdateRes = await fetch(`${url}/api/shares/${token}`, {
+      headers: { Cookie: shareCookie }
+    });
+    if (!verifyUpdateRes.ok) throw new Error(`Verify updated share get failed with ${verifyUpdateRes.status}`);
     const verifyMeta = await verifyUpdateRes.json();
-    if (verifyMeta.allow_filter_favorites !== false) {
+    const updatedShareObj = verifyMeta.share || verifyMeta;
+    if (updatedShareObj.allow_filter_favorites !== false) {
       throw new Error('Expected allow_filter_favorites to be false after PATCH update');
     }
   });
