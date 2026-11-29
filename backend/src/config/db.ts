@@ -11,7 +11,56 @@ export const pool = new Pool({
   max: parseInt(process.env.DB_POOL_MAX || '25', 10),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
 });
+
+const retryableConnectionErrorCodes = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EPIPE',
+  'EAI_AGAIN',
+  'EADDRNOTAVAIL',
+  '57P01',
+  '57P02',
+  '57P03'
+]);
+
+function isRetryableConnectionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  if (typeof candidate.code === 'string' && retryableConnectionErrorCodes.has(candidate.code)) {
+    return true;
+  }
+  return typeof candidate.message === 'string' &&
+    candidate.message.toLowerCase().includes('timeout exceeded when trying to connect');
+}
+
+async function connectWithRetry() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await pool.connect();
+    } catch (error) {
+      if (attempt > 0 || !isRetryableConnectionError(error)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  }
+}
+
+async function queryWithConnectionRetry(text: string, params?: any[]) {
+  const client = await connectWithRetry();
+  try {
+    const result = await client.query(text, params);
+    client.release();
+    return result;
+  } catch (error) {
+    client.release(error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
+}
 
 // Prevent unhandled error events from crashing the process when idle connections drop or Postgres restarts
 pool.on('error', (err) => {
@@ -507,7 +556,7 @@ export const ensureSchema = async (): Promise<void> => {
       const stillPending: string[] = [];
       for (const statement of pendingStatements) {
         try {
-          await pool.query(statement);
+          await queryWithConnectionRetry(statement);
         } catch (err: any) {
           stillPending.push(statement);
           console.warn('[DB] ensureSchema notice:', err.message);
@@ -527,7 +576,7 @@ export const ensureSchema = async (): Promise<void> => {
 };
 
 export const getDbStatus = async (): Promise<{ tables: string[]; pending: number }> => {
-  const res = await pool.query(
+  const res = await queryWithConnectionRetry(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`
   );
   return {
@@ -538,5 +587,5 @@ export const getDbStatus = async (): Promise<{ tables: string[]; pending: number
 
 export const query = async (text: string, params?: any[]) => {
   await ensureSchema();
-  return pool.query(text, params);
+  return queryWithConnectionRetry(text, params);
 };

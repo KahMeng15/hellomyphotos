@@ -602,7 +602,7 @@ export class StagingService {
         console.warn(`[Staging] BullMQ dispatch warning for ${safeFileName}:`, err.message);
       });
 
-      if (process.env.DISABLE_WORKER === 'true' && !process.env.IS_WORKER) {
+      if (process.env.INLINE_MEDIA_PROCESSING === 'true' && process.env.IS_WORKER !== 'true') {
         MediaService.processImage(mediaId, targetFilePath).catch(() => {});
       }
     }
@@ -1098,6 +1098,9 @@ export class StagingService {
   }
 
   private static burstClusterTimers = new Map<string, NodeJS.Timeout>();
+  private static burstClusterInFlight = new Map<string, Promise<void>>();
+  private static pendingBurstClusterFolders = new Set<string>();
+  private static burstClusteringMutex: Promise<void> = Promise.resolve();
 
   /**
    * Debounced burst clustering trigger so rapid consecutive uploads are clustered together.
@@ -1125,6 +1128,32 @@ export class StagingService {
     const cleanFolderPath = cleanFolderPathValue(folderPath);
     if (!cleanFolderPath) return;
 
+    const inFlight = this.burstClusterInFlight.get(cleanFolderPath);
+    if (inFlight) {
+      this.pendingBurstClusterFolders.add(cleanFolderPath);
+      await inFlight;
+      return;
+    }
+
+    const run = this.burstClusteringMutex.then(async () => {
+      do {
+        this.pendingBurstClusterFolders.delete(cleanFolderPath);
+        await this.evaluateBurstsForFolderOnce(cleanFolderPath);
+      } while (this.pendingBurstClusterFolders.delete(cleanFolderPath));
+    });
+    this.burstClusterInFlight.set(cleanFolderPath, run);
+    this.burstClusteringMutex = run.then(() => undefined, () => undefined);
+
+    try {
+      await run;
+    } finally {
+      if (this.burstClusterInFlight.get(cleanFolderPath) === run) {
+        this.burstClusterInFlight.delete(cleanFolderPath);
+      }
+    }
+  }
+
+  private static async evaluateBurstsForFolderOnce(cleanFolderPath: string): Promise<void> {
     // Fetch all photos in this folder along with visual search embeddings
     const res = await query(
       `SELECT m.id, m.file_name, m.folder_path, m.exif_json, m.created_at, m.burst_group_id, m.is_hero, m.quality_score,

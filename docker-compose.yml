@@ -33,6 +33,7 @@ services:
     environment:
       - LIBVA_DRIVER_NAME=radeonsi
       - DISABLE_WORKER=true
+      - INLINE_MEDIA_PROCESSING=${INLINE_MEDIA_PROCESSING:-false}
       - NODE_ENV=production
     depends_on:
       postgres:

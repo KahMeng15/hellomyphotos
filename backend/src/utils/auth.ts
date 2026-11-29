@@ -30,54 +30,70 @@ import { isShareLockdownActive } from './lockdown';
 
 export async function requireAuth(request: FastifyRequest, reply: FastifyReply) {
   const authHeader = request.headers.authorization;
-  const token = request.cookies.token || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
+  const token = request.cookies?.token || (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
   if (!token) {
     return reply.status(401).send({ error: 'Unauthorized: Missing token' });
   }
 
+  let decoded: AuthUser;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
-    
-    // Fetch fresh user data from DB
-    const { rows } = await pool.query('SELECT role, email, password_hash, token_version FROM users WHERE id = $1', [decoded.id]);
-    if (rows.length === 0) {
-      return reply.status(401).send({ error: 'Unauthorized: User not found' });
-    }
-
-    const role = rows[0].role;
-    const email = rows[0].email;
-    const pwdHash = rows[0].password_hash;
-    const dbTokenVersion = rows[0].token_version ?? 1;
-    const jwtTokenVersion = decoded.tokenVersion ?? 1;
-
-    if (jwtTokenVersion !== dbTokenVersion) {
-      return reply.status(401).send({ error: 'Unauthorized: Session invalidated, please log in again' });
-    }
-
-    const defaultHash = '$2b$10$6RA2zF7AVoZaXO/Wj126ROvtJnVNecG4dvJRW9Sinw1HHUV1SlWYa';
-
-    // Force default admin to change credentials
-    if ((email === 'admin@example.com' || pwdHash === defaultHash) && !request.url.startsWith('/api/admin/users') && request.url !== '/api/auth/me' && request.url !== '/api/auth/logout' && request.url !== '/api/auth/profile' && request.url !== '/api/auth/password') {
-      return reply.status(403).send({ error: 'MUST_CHANGE_CREDENTIALS', message: 'You must change the default email and password before continuing.' });
-    }
-    
-    let folders: string[] = [];
-    
-    if (role === 'admin' || role === 'super_admin') {
-      folders = ['*'];
-    } else {
-      const accessRows = await pool.query('SELECT folder_path FROM user_folder_access WHERE user_id = $1', [decoded.id]);
-      folders = accessRows.rows.map(r => r.folder_path);
-    }
-    
-    request.user = {
-      ...decoded,
-      role,
-      folders
-    };
+    decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
   } catch (err) {
     return reply.status(401).send({ error: 'Unauthorized: Invalid or expired token' });
   }
+
+  let userRows;
+  try {
+    const result = await pool.query(
+      'SELECT role, email, password_hash, token_version FROM users WHERE id = $1',
+      [decoded.id]
+    );
+    userRows = result.rows;
+  } catch (err) {
+    request.log.error({ err }, 'Authentication user lookup failed');
+    return reply.status(503).send({ error: 'Authentication service temporarily unavailable' });
+  }
+
+  if (userRows.length === 0) {
+    return reply.status(401).send({ error: 'Unauthorized: User not found' });
+  }
+
+  const role = userRows[0].role;
+  const email = userRows[0].email;
+  const pwdHash = userRows[0].password_hash;
+  const dbTokenVersion = userRows[0].token_version ?? 1;
+  const jwtTokenVersion = decoded.tokenVersion ?? 1;
+
+  if (jwtTokenVersion !== dbTokenVersion) {
+    return reply.status(401).send({ error: 'Unauthorized: Session invalidated, please log in again' });
+  }
+
+  const defaultHash = '$2b$10$6RA2zF7AVoZaXO/Wj126ROvtJnVNecG4dvJRW9Sinw1HHUV1SlWYa';
+
+  // Force default admin to change credentials
+  if ((email === 'admin@example.com' || pwdHash === defaultHash) && !request.url.startsWith('/api/admin/users') && request.url !== '/api/auth/me' && request.url !== '/api/auth/logout' && request.url !== '/api/auth/profile' && request.url !== '/api/auth/password') {
+    return reply.status(403).send({ error: 'MUST_CHANGE_CREDENTIALS', message: 'You must change the default email and password before continuing.' });
+  }
+
+  let folders: string[] = [];
+
+  if (role === 'admin' || role === 'super_admin') {
+    folders = ['*'];
+  } else {
+    try {
+      const accessRows = await pool.query('SELECT folder_path FROM user_folder_access WHERE user_id = $1', [decoded.id]);
+      folders = accessRows.rows.map(r => r.folder_path);
+    } catch (err) {
+      request.log.error({ err }, 'Authentication folder access lookup failed');
+      return reply.status(503).send({ error: 'Authentication service temporarily unavailable' });
+    }
+  }
+
+  request.user = {
+    ...decoded,
+    role,
+    folders
+  };
 }
 
 export async function requireAdmin(request: FastifyRequest, reply: FastifyReply) {

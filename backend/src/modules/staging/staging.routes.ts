@@ -80,8 +80,9 @@ export async function requireStagingAuth(request: FastifyRequest, reply: Fastify
       } else {
         return reply.status(401).send({ error: 'Invalid photographer token' });
       }
-    } catch (err: any) {
-      return reply.status(500).send({ error: 'Authentication database lookup failed' });
+    } catch (err) {
+      request.log.error({ err }, 'Photographer token lookup failed');
+      return reply.status(503).send({ error: 'Authentication service temporarily unavailable' });
     }
   }
 
