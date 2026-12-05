@@ -21,6 +21,16 @@ export function isRawFile(fileName: string): boolean {
   return RAW_EXTENSIONS.has(ext);
 }
 
+async function computeFileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
+}
+
 function cleanFolderPathValue(folderPath: string): string {
   const normalized = (folderPath || '').trim().replace(/\\/g, '/');
   let start = 0;
@@ -448,6 +458,39 @@ export class StagingService {
       const tempStat = await fs.promises.stat(tempPartPath);
       if (tempStat.size === 0) {
         throw new Error('Upload aborted: received 0 bytes (connection dropped)');
+      }
+
+      // Deduplicate identical uploads within the same session (same size + SHA-256)
+      try {
+        const existingStat = await fs.promises.stat(targetFilePath);
+        if (existingStat.size === tempStat.size) {
+          const [incomingHash, existingHash] = await Promise.all([
+            computeFileSha256(tempPartPath),
+            computeFileSha256(targetFilePath)
+          ]);
+          if (incomingHash === existingHash) {
+            const existingRow = await query(
+              `SELECT id, mime_type, size_bytes, img_width, img_height FROM media_files WHERE folder_path = $1 AND file_name = $2`,
+              [safeSessionId, safeFileName]
+            );
+            if (existingRow.rows.length > 0) {
+              await fs.promises.unlink(tempPartPath).catch(() => {});
+              const row = existingRow.rows[0];
+              return {
+                id: row.id,
+                fileName: safeFileName,
+                sessionId: safeSessionId,
+                folderPath: safeSessionId,
+                sizeBytes: Number(row.size_bytes),
+                mimeType: row.mime_type || getMimeType(safeFileName),
+                width: row.img_width ?? null,
+                height: row.img_height ?? null,
+              } as StagingUploadResult;
+            }
+          }
+        }
+      } catch {
+        // targetFilePath does not exist yet; proceed with normal save
       }
 
       // Atomically move complete file into destination

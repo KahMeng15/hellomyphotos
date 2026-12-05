@@ -1,4 +1,4 @@
-import { Queue, Worker } from 'bullmq';
+import { Queue, Worker, UnrecoverableError } from 'bullmq';
 import { redis } from '../config/redis';
 import { query } from '../config/db';
 import { GDriveService, FolderGDriveSyncRecord } from '../modules/gdrive/gdrive.service';
@@ -208,6 +208,25 @@ if (process.env.IS_WORKER === 'true' || process.env.DISABLE_WORKER !== 'true') {
           );
 
           logger.info(`[GDrive Worker] Successfully uploaded ${fileName} to Google Drive (${fileId})`);
+        } catch (err: any) {
+          const msg = String(err?.message || err || '');
+          const isInvalidGrant =
+            msg.includes('invalid_grant') ||
+            msg.toLowerCase().includes('token has been expired or revoked') ||
+            err?.response?.data?.error === 'invalid_grant';
+
+          if (isInvalidGrant) {
+            logger.error(`[GDrive Worker] OAuth invalid_grant for account ${accountId} (sync ${syncId}); pausing sync and failing fast without retry.`);
+            await query(
+              `UPDATE folder_gdrive_syncs
+               SET sync_status = 'PAUSED',
+                   error_message = 'Google Drive OAuth token expired or revoked (invalid_grant). Please re-authenticate.'
+               WHERE id = $1`,
+              [syncId]
+            ).catch(() => {});
+            throw new UnrecoverableError(`Google Drive OAuth invalid_grant: ${msg}`);
+          }
+          throw err;
         } finally {
           // Discard temporary watermarked and compressed files if generated
           if (tempWatermarkDir) {
