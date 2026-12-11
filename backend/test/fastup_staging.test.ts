@@ -63,6 +63,11 @@ test('sanitizeSessionId strips dangerous characters and traversal segments', () 
   assert.equal(sanitizeSessionId('..hidden/sub..dir'), 'hidden/sub_dir');
 });
 
+test('sanitizeSessionId preserves spaces so session and media folder names match', () => {
+  assert.equal(sanitizeSessionId('UPM/2026/Evergreen 1.0'), 'UPM/2026/Evergreen 1.0');
+  assert.equal(sanitizeSessionId('Event 2026 / Wedding'), 'Event 2026/Wedding');
+});
+
 test('StagingService chunked upload init, chunk save, status, and scope enforcement', async () => {
   const sessionId = 'test_fastup_session_unit';
   const fileName = 'DSC0001.JPG';

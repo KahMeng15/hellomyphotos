@@ -15,7 +15,7 @@ async function runTests() {
   assert.strictEqual(sanitizeSessionId('weddings/session1'), 'weddings/session1');
   assert.strictEqual(sanitizeSessionId('/events/2026/john-wedding/'), 'events/2026/john-wedding');
   assert.strictEqual(sanitizeSessionId('events//2026///john-wedding'), 'events/2026/john-wedding');
-  assert.strictEqual(sanitizeSessionId('Event 2026 / Wedding'), 'Event_2026/Wedding');
+  assert.strictEqual(sanitizeSessionId('Event 2026 / Wedding'), 'Event 2026/Wedding');
   assert.strictEqual(sanitizeSessionId('../../../etc/passwd'), 'etc/passwd');
   assert.strictEqual(sanitizeSessionId('..\\..\\windows\\system32'), 'windows/system32');
   assert.strictEqual(sanitizeSessionId('normal_session.123'), 'normal_session.123');

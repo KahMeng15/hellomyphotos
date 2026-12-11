@@ -49,14 +49,18 @@ export function sanitizeSessionId(sessionId: string): string {
     .map(seg => seg.trim())
     .filter(seg => seg.length > 0 && seg !== '.' && seg !== '..')
     .map(seg => {
-      // Remove leading dots and replace dangerous characters without polynomial regexes
+      // Remove leading dots and replace dangerous characters without polynomial regexes.
+      // Spaces are preserved (matching the filename sanitizers below) so that a session
+      // path keeps the exact name typed by the photographer — otherwise the migrated
+      // media folder (which keeps the natural name) can never match and the folder
+      // can never publish (see Evergreen 1.0 incident, 2026-12-11).
       const noLeadingDots = seg.replace(/^\.+/, '');
-      const safeChars = noLeadingDots.replace(/[^a-zA-Z0-9_\-.]/g, '_').replace(/\.{2,}/g, '_');
-      // Trim underscores safely without polynomial backtracking
+      const safeChars = noLeadingDots.replace(/[^a-zA-Z0-9_\-. ]/g, '_').replace(/\.{2,}/g, '_');
+      // Trim underscores/spaces safely without polynomial backtracking
       let start = 0;
       let end = safeChars.length;
-      while (start < end && safeChars[start] === '_') start++;
-      while (end > start && safeChars[end - 1] === '_') end--;
+      while (start < end && (safeChars[start] === '_' || safeChars[start] === ' ')) start++;
+      while (end > start && (safeChars[end - 1] === '_' || safeChars[end - 1] === ' ')) end--;
       return safeChars.slice(start, end);
     })
     .filter(seg => seg.length > 0)
