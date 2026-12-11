@@ -11,12 +11,26 @@ const defaultCacheDir = fs.existsSync('/app/cache') ? '/app/cache' : path.resolv
 const CACHE_DIR = path.join(process.env.CACHE_ROOT || defaultCacheDir, 'og');
 if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
 
-// Load font synchronously on startup
-const fontPath = path.join(import.meta.dirname, '../../assets/fonts/CabinetGrotesk-Bold.otf');
-const fontData = fs.existsSync(fontPath) ? fs.readFileSync(fontPath) : null;
+// Load fonts synchronously on startup. Fonts live at /app/src/assets/fonts in the
+// production image (see Dockerfile), so resolve from cwd first, then fall back to
+// a path relative to the bundle (for dev, where src/ sits above dist/).
+const fontsDir = [
+  path.resolve(process.cwd(), 'src/assets/fonts'),
+  path.join(import.meta.dirname, '../../assets/fonts'),
+].find((dir) => fs.existsSync(path.join(dir, 'CabinetGrotesk-Bold.otf')));
 
-const subheadingFontPath = path.join(import.meta.dirname, '../../assets/fonts/InstrumentSans-Medium.ttf');
-const subheadingFontData = fs.existsSync(subheadingFontPath) ? fs.readFileSync(subheadingFontPath) : null;
+const fontPath = fontsDir ? path.join(fontsDir, 'CabinetGrotesk-Bold.otf') : null;
+const fontData = fontPath ? fs.readFileSync(fontPath) : null;
+
+const subheadingFontPath = fontsDir ? path.join(fontsDir, 'InstrumentSans-Medium.ttf') : null;
+const subheadingFontData = subheadingFontPath ? fs.readFileSync(subheadingFontPath) : null;
+
+if (!fontData || !subheadingFontData) {
+  console.error(
+    `[og.service] FATAL: OG fonts not found (looked in ${process.cwd()}/src/assets/fonts and ${import.meta.dirname}/../../assets/fonts). ` +
+      'OG image generation will fail until fonts are available.',
+  );
+}
 
 export class OgService {
   static async generateForFolder(token: string, folderPath: string): Promise<string> {
