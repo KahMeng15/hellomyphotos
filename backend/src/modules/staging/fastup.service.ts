@@ -58,7 +58,7 @@ export interface ReconcileResult {
     stagingFileName: string;
     mediaId: string;
     mediaFileName: string;
-    matchType: 'EXACT_EXIF' | 'APPROX_EXIF' | 'FILENAME_BASE';
+    matchType: 'EXACT_EXIF' | 'APPROX_EXIF' | 'FILENAME_BASE' | 'CAMERA_TOKEN' | 'FILENAME_TIME';
     dateTimeOriginal: string | null;
   }>;
 }
@@ -996,6 +996,30 @@ export class FastUpService {
   }
 
   /**
+   * Extracts an embedded camera-file token (e.g. "dsc04595") from a normalized base.
+   * Watermarked media names carry it at the end (km-20261210-114412-00114-dsc04595);
+   * raw camera names carry it at the start (dsc04416_20261210_092858_e363).
+   */
+  private static extractCameraToken(normalizedBase: string): string | null {
+    const trailing = normalizedBase.match(/([a-z]{2,4}\d{4,5})$/i);
+    if (trailing) return trailing[1];
+    const first = normalizedBase.match(/([a-z]{2,4}\d{4,5})(?=\D|$)/i);
+    return first ? first[1] : null;
+  }
+
+  /**
+   * Extracts an embedded capture timestamp from a camera filename like
+   * "DSC04416_20261210_092858_e363" -> ISO "2026-12-10T09:28:58". Returns null if absent.
+   */
+  private static extractEmbeddedCaptureTime(fileName: string): string | null {
+    const m = path.parse(fileName).name.match(/(\d{4})(\d{2})(\d{2})[_\-T](\d{2})(\d{2})(\d{2})/);
+    if (!m) return null;
+    const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? null : iso;
+  }
+
+  /**
    * Reconciles live staging photos with post-event edited photos uploaded to the media volume.
    */
   static async reconcileSession(sessionId: string, targetMediaFolder?: string): Promise<ReconcileResult> {
@@ -1027,9 +1051,13 @@ export class FastUpService {
     const stagingPhotos = stagingRes.rows;
     const mediaPhotos = mediaRes.rows;
 
-    // Index media photos by (IsoSecond + Model) and by NormalizedBase
+    // Index media photos by (IsoSecond + Model), by NormalizedBase, and by camera token
     const mediaByTimestampModel = new Map<string, any[]>();
     const mediaByNormalizedBase = new Map<string, any[]>();
+    const mediaByCameraToken = new Map<string, any[]>();
+    // Camera-token collisions (e.g. same DSC number reused across cameras/bursts)
+    // fall back to capture-time proximity, so keep every media EXIF ts around.
+    const mediaWithTs: Array<{ ts: number; file: any }> = [];
 
     for (const m of mediaPhotos) {
       const ts = this.extractIsoSecond(m.exif_json);
@@ -1038,12 +1066,20 @@ export class FastUpService {
         const key = `${ts}_${model}`;
         if (!mediaByTimestampModel.has(key)) mediaByTimestampModel.set(key, []);
         mediaByTimestampModel.get(key)!.push(m);
+        const tsMs = new Date(ts).getTime();
+        if (!isNaN(tsMs)) mediaWithTs.push({ ts: tsMs, file: m });
       }
 
       const baseName = this.extractNormalizedBase(m.file_name);
       if (baseName) {
         if (!mediaByNormalizedBase.has(baseName)) mediaByNormalizedBase.set(baseName, []);
         mediaByNormalizedBase.get(baseName)!.push(m);
+
+        const token = this.extractCameraToken(baseName);
+        if (token) {
+          if (!mediaByCameraToken.has(token)) mediaByCameraToken.set(token, []);
+          mediaByCameraToken.get(token)!.push(m);
+        }
       }
     }
 
@@ -1057,7 +1093,7 @@ export class FastUpService {
       const baseName = this.extractNormalizedBase(s.file_name);
 
       let matchedMediaFile: any = null;
-      let matchType: 'EXACT_EXIF' | 'APPROX_EXIF' | 'FILENAME_BASE' = 'EXACT_EXIF';
+      let matchType: 'EXACT_EXIF' | 'APPROX_EXIF' | 'FILENAME_BASE' | 'CAMERA_TOKEN' | 'FILENAME_TIME' = 'EXACT_EXIF';
 
       // 1. Exact EXIF Timestamp + Model Match
       if (ts) {
@@ -1076,6 +1112,53 @@ export class FastUpService {
         if (candidates && candidates.length > 0) {
           matchedMediaFile = candidates[0];
           matchType = 'FILENAME_BASE';
+        }
+      }
+
+      // 3. Embedded camera token match (KM-* watermarked media names embed the
+      //    original camera file ID, e.g. ...-DSC04416.jpg <-> staging DSC04416_...).
+      const stagingToken = baseName ? this.extractCameraToken(baseName) : null;
+      if (!matchedMediaFile && stagingToken) {
+        const candidates = mediaByCameraToken.get(stagingToken);
+        if (candidates && candidates.length > 0) {
+          // Disambiguate collisions by closest capture time when possible
+          if (candidates.length === 1) {
+            matchedMediaFile = candidates[0];
+          } else {
+            const stagingTs = ts ? new Date(ts).getTime()
+              : (() => { const e = this.extractEmbeddedCaptureTime(s.file_name); return e ? new Date(e).getTime() : NaN; })();
+            const mediaTs = (c: any) => { const t = this.extractIsoSecond(c.exif_json); return t ? new Date(t).getTime() : NaN; };
+            const valid = candidates.filter(c => !isNaN(mediaTs(c)) && !isNaN(stagingTs));
+            if (valid.length > 0) {
+              valid.sort((a, b) => Math.abs(mediaTs(a) - stagingTs) - Math.abs(mediaTs(b) - stagingTs));
+              matchedMediaFile = valid[0];
+            } else {
+              matchedMediaFile = candidates[0];
+            }
+          }
+          if (matchedMediaFile) matchType = 'CAMERA_TOKEN';
+        }
+      }
+
+      // 4. Filename-embedded capture time proximity fallback: staging cameras often
+      //    encode capture time in the filename (DSC04416_20261210_092858_...); match
+      //    to the nearest media EXIF timestamp within +-10 seconds.
+      if (!matchedMediaFile) {
+        const embeddedIso = this.extractEmbeddedCaptureTime(s.file_name);
+        if (embeddedIso) {
+          const stagingMs = new Date(embeddedIso).getTime();
+          const WINDOW = 10_000;
+          let best: { file: any; delta: number } | null = null;
+          for (const { ts: mediaMs, file } of mediaWithTs) {
+            const delta = Math.abs(mediaMs - stagingMs);
+            if (delta <= WINDOW && (!best || delta < best.delta)) {
+              best = { file, delta };
+            }
+          }
+          if (best) {
+            matchedMediaFile = best.file;
+            matchType = 'FILENAME_TIME';
+          }
         }
       }
 

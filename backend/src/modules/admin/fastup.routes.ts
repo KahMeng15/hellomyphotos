@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { FastUpService, resolveClientIp } from '../staging/fastup.service';
-import { StagingService } from '../staging/staging.service';
+import { StagingService, sanitizeSessionId } from '../staging/staging.service';
+import { query } from '../../config/db';
 import { requireAuth } from '../../utils/auth';
 import { getClientIp } from '../../utils/getIp';
 import { getLockoutStatus, recordFailedAttempt, clearLockout } from '../../utils/lockout';
@@ -261,6 +262,87 @@ export async function fastupRoutes(fastify: FastifyInstance) {
         return reply.send(reconcile);
       } catch (err: any) {
         return reply.status(400).send({ error: err.message });
+      }
+    });
+
+    /**
+     * POST /api/admin/fastup/backfill-staging-exif
+     * Re-extracts EXIF (dateTimeOriginal/model/timestamp) for staged rows that
+     * were ingested before EXIF extraction was fixed, then optionally reconciles.
+     * Body: { sessionId, reconcile?: boolean }
+     */
+    adminScope.post('/api/admin/fastup/backfill-staging-exif', async (request: FastifyRequest, reply: FastifyReply) => {
+      const { sessionId, reconcile } = (request.body as any) || {};
+      if (!sessionId) {
+        return reply.status(400).send({ error: 'sessionId is required' });
+      }
+
+      try {
+        const safeSessionId = sanitizeSessionId(String(sessionId));
+        if (!safeSessionId) {
+          return reply.status(400).send({ error: 'Invalid sessionId' });
+        }
+
+        const rowsRes = await query(
+          `SELECT id, folder_path, file_name, mime_type FROM media_files
+           WHERE (folder_path = $1 OR folder_path LIKE $2) AND is_staged = true
+             AND (exif_json IS NULL OR exif_json->>'dateTimeOriginal' IS NULL)`,
+          [safeSessionId, `${safeSessionId}/%`]
+        );
+
+        const { MetadataService } = await import('../media/metadata.service');
+        const { STAGING_ROOT } = await import('../../utils/mediaPath');
+        const path = await import('path');
+        const fs = await import('fs');
+
+        let updated = 0;
+        let filesMissing = 0;
+        let stillNoExif = 0;
+        const errors: string[] = [];
+
+        for (const row of rowsRes.rows) {
+          // Staging files live directly under STAGING_ROOT/<session>/<file>;
+          // nested rows (folder_path like "<session>/x") may not exist on disk.
+          const relative = row.folder_path === safeSessionId
+            ? row.file_name
+            : row.folder_path.slice(safeSessionId.length + 1) + '/' + row.file_name;
+          const fullPath = path.join(STAGING_ROOT, relative);
+
+          if (!fs.existsSync(fullPath)) {
+            filesMissing++;
+            continue;
+          }
+
+          try {
+            const metadata = await MetadataService.extractMetadata(row.id, fullPath, row.mime_type || undefined);
+            const hasTs = metadata?.exifJson?.dateTimeOriginal || metadata?.exifJson?.timestamp;
+            if (metadata?.exifJson && hasTs) {
+              await query(`UPDATE media_files SET exif_json = $1 WHERE id = $2`, [JSON.stringify(metadata.exifJson), row.id]);
+              updated++;
+            } else {
+              stillNoExif++;
+            }
+          } catch (err: any) {
+            errors.push(`${row.file_name}: ${err.message}`);
+          }
+        }
+
+        let reconcileResult = null;
+        if (reconcile) {
+          reconcileResult = await FastUpService.reconcileSession(safeSessionId);
+        }
+
+        return reply.send({
+          sessionId: safeSessionId,
+          candidates: rowsRes.rows.length,
+          updated,
+          filesMissing,
+          stillNoExif,
+          errors: errors.slice(0, 20),
+          reconcileResult
+        });
+      } catch (err: any) {
+        return reply.status(500).send({ error: err.message });
       }
     });
 

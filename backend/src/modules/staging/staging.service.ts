@@ -534,27 +534,57 @@ export class StagingService {
 
     let fileHandle: fs.promises.FileHandle | null = null;
     try {
+      // Read the whole file (capped) rather than only the first 128 KB: many
+      // cameras place EXIF after large preview/maker-note blocks, so a truncated
+      // buffer yields no dateTimeOriginal/model and breaks FastUp matching.
+      const statFull = await fs.promises.stat(targetFilePath);
+      const EXIF_READ_CAP = 64 * 1024 * 1024;
+      const readLen = Math.min(statFull.size, EXIF_READ_CAP);
+      const exifBuffer = Buffer.alloc(readLen);
       fileHandle = await fs.promises.open(targetFilePath, 'r');
-      const headerBuffer = Buffer.alloc(131072);
-      const { bytesRead } = await fileHandle.read(headerBuffer, 0, headerBuffer.length, 0);
+      const { bytesRead } = await fileHandle.read(exifBuffer, 0, readLen, 0);
       await fileHandle.close();
       fileHandle = null;
 
       const exifrModule = await import('exifr');
       const exifr = exifrModule.default || exifrModule;
-      exifJson = await exifr.parse(headerBuffer.subarray(0, bytesRead), {
+      const rawData = await exifr.parse(exifBuffer.subarray(0, bytesRead), {
         tiff: true,
         exif: true,
         gps: true,
         translateKeys: true,
-        reviveValues: true
+        translateValues: true,
+        reviveValues: false
       }).catch(() => null);
 
-      if (exifJson) {
-        width = exifJson.ImageWidth || exifJson.ExifImageWidth || exifJson.width || null;
-        height = exifJson.ImageHeight || exifJson.ExifImageHeight || exifJson.height || null;
+      if (rawData) {
+        // Normalize into the same shape MediaMetadataService produces, so
+        // EXACT_EXIF matching (dateTimeOriginal/model) works for staging rows.
+        const make = rawData.Make || rawData.make || null;
+        const model = rawData.Model || rawData.model || null;
+        const offset = rawData.OffsetTimeOriginal || rawData.OffsetTime || rawData.OffsetTimeDigitized || null;
+        const { parseExifDateTime } = await import('../media/metadata.service');
+        const dtOriginal = parseExifDateTime(rawData.DateTimeOriginal || rawData.dateTimeOriginal, offset);
+        const createDate = parseExifDateTime(rawData.CreateDate || rawData.createDate, offset);
+        const modifyDate = parseExifDateTime(rawData.ModifyDate || rawData.modifyDate, offset);
 
-        const orient = exifJson.Orientation;
+        exifJson = {
+          ...rawData,
+          model,
+          make,
+          timestamp: dtOriginal || createDate || modifyDate || null,
+          dateTimeOriginal: dtOriginal,
+          DateTimeOriginal: dtOriginal,
+          createDate: createDate || dtOriginal,
+          CreateDate: createDate || dtOriginal,
+          modifyDate,
+          ModifyDate: modifyDate
+        };
+
+        width = rawData.ImageWidth || rawData.ExifImageWidth || rawData.width || null;
+        height = rawData.ImageHeight || rawData.ExifImageHeight || rawData.height || null;
+
+        const orient = rawData.Orientation;
         const isRotated90 = (typeof orient === 'number' && [5, 6, 7, 8].includes(orient)) ||
           (typeof orient === 'string' && (orient.includes('90') || orient.includes('270') || orient.includes('Rotate 90') || orient.includes('Rotate 270')));
         if (isRotated90 && width && height) {

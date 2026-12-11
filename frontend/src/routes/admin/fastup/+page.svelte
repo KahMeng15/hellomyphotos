@@ -468,6 +468,28 @@
     }
   }
 
+  const MATCH_TYPE_LABELS: Record<string, string> = {
+    EXACT_EXIF: 'EXIF timestamp + model',
+    APPROX_EXIF: 'approx. EXIF timestamp',
+    FILENAME_BASE: 'filename',
+    CAMERA_TOKEN: 'camera file ID (KM- watermark)',
+    FILENAME_TIME: 'filename capture time'
+  };
+
+  function formatMatchType(matchType: string): string {
+    return MATCH_TYPE_LABELS[matchType] || matchType;
+  }
+
+  function reconcileMatchSummary(pairs: { matchType: string }[]): string {
+    if (pairs.length === 0) return 'No matches';
+    const counts = new Map<string, number>();
+    for (const p of pairs) counts.set(p.matchType, (counts.get(p.matchType) || 0) + 1);
+    const parts = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([type, n]) => `${n} via ${formatMatchType(type).toLowerCase()}`);
+    return `Matched: ${parts.join(', ')}`;
+  }
+
   function getBreadcrumbSegments(currentPath: string) {
     if (!currentPath) return [];
     const parts = currentPath.split('/').filter(Boolean);
@@ -1474,7 +1496,7 @@
             <div class="card">
               <div class="card-title-bar">
                 <h3>Matched Pairs Preview ({reconcileData.matchedPairs.length})</h3>
-                <span class="muted text-sm">Matched via EXIF timestamp & camera model</span>
+                <span class="muted text-sm">{reconcileMatchSummary(reconcileData.matchedPairs)}</span>
               </div>
               <div class="pair-grid">
                 {#each reconcileData.matchedPairs.slice(0, 12) as pair}
@@ -1482,6 +1504,7 @@
                     <div class="pair-col">
                       <span class="pair-label">Live Staging</span>
                       <span class="pair-name">{pair.stagingFileName}</span>
+                      <span class="muted" style="font-size: 0.7rem;">{formatMatchType(pair.matchType)}</span>
                     </div>
                     <ArrowRight size={14} color="#71717a" />
                     <div class="pair-col">
