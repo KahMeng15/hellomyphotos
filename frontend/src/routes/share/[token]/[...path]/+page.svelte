@@ -120,6 +120,7 @@ import { slide } from 'svelte/transition';
   let requestWidgetContainer = $state<HTMLElement | undefined>();
   let requestTurnstileWidgetId: string | null = null;
   let reqTurnstileToken = $state('');
+  let reqTurnstileInteractive = $state(false);
 
   function renderRequestTurnstile() {
     if (typeof window === 'undefined') return;
@@ -128,8 +129,11 @@ import { slide } from 'svelte/transition';
         sitekey,
         theme: 'dark',
         action: 'access-request',
+        execution: 'execute',
+        appearance: 'interaction-only',
         callback: (token: string) => {
           reqTurnstileToken = token;
+          reqTurnstileInteractive = false;
           reqError = '';
         },
         'expired-callback': () => {
@@ -137,21 +141,38 @@ import { slide } from 'svelte/transition';
         },
         'error-callback': () => {
           reqTurnstileToken = '';
+        },
+        'before-interactive-callback': () => {
+          reqTurnstileInteractive = true;
         }
       });
+      (window as any).turnstile.execute(requestTurnstileWidgetId);
     }
   }
 
-  $effect(() => {
-    if (showRequestForm && requestWidgetContainer && !requestTurnstileWidgetId && sitekey) {
-      setTimeout(renderRequestTurnstile, 50);
+  async function waitForRequestTurnstileToken(): Promise<string> {
+    if (!sitekey) return '';
+    if (reqTurnstileToken) return reqTurnstileToken;
+    if (reqTurnstileInteractive) return '';
+    if (requestTurnstileWidgetId && (window as any).turnstile) {
+      try { (window as any).turnstile.execute(requestTurnstileWidgetId); } catch {}
+      for (let i = 0; i < 40; i++) {
+        if (reqTurnstileToken) return reqTurnstileToken;
+        if (reqTurnstileInteractive) return '';
+        await new Promise(r => setTimeout(r, 100));
+      }
     }
-  });
+    return reqTurnstileToken;
+  }
 
   async function handleSubmitAccessRequest() {
-    if (sitekey && !reqTurnstileToken) {
-      reqError = 'Please complete the security check.';
-      return;
+    if (sitekey) {
+      const token = await waitForRequestTurnstileToken();
+      if (!token) {
+        reqError = reqTurnstileInteractive ? '' : 'Please complete the security check.';
+        return;
+      }
+      reqTurnstileToken = token;
     }
 
     try {
@@ -170,6 +191,7 @@ import { slide } from 'svelte/transition';
       if (requestTurnstileWidgetId && (window as any).turnstile) {
         (window as any).turnstile.reset(requestTurnstileWidgetId);
         reqTurnstileToken = '';
+        setTimeout(renderRequestTurnstile, 50);
       }
     } finally {
       reqSubmitting = false;
@@ -185,6 +207,7 @@ import { slide } from 'svelte/transition';
   let passwordTurnstileToken = $state('');
   let passwordWidgetContainer = $state<HTMLElement | undefined>();
   let passwordTurnstileWidgetId: string | null = null;
+  let passwordTurnstileInteractive = $state(false);
 
   function renderPasswordTurnstile() {
     if (typeof window === 'undefined') return;
@@ -193,8 +216,11 @@ import { slide } from 'svelte/transition';
         sitekey,
         theme: 'dark',
         action: 'share-password',
+        execution: 'execute',
+        appearance: 'interaction-only',
         callback: (token: string) => {
           passwordTurnstileToken = token;
+          passwordTurnstileInteractive = false;
           passwordError = '';
         },
         'expired-callback': () => {
@@ -202,8 +228,12 @@ import { slide } from 'svelte/transition';
         },
         'error-callback': () => {
           passwordTurnstileToken = '';
+        },
+        'before-interactive-callback': () => {
+          passwordTurnstileInteractive = true;
         }
       });
+      (window as any).turnstile.execute(passwordTurnstileWidgetId);
     }
   }
 
@@ -213,15 +243,35 @@ import { slide } from 'svelte/transition';
     }
   });
 
+  async function waitForPasswordTurnstileToken(): Promise<string> {
+    if (!sitekey) return '';
+    if (passwordTurnstileToken) return passwordTurnstileToken;
+    if (passwordTurnstileInteractive) return '';
+    if (passwordTurnstileWidgetId && (window as any).turnstile) {
+      // Widget rendered but token not yet arrived: execute (re-entra) and poll briefly.
+      try { (window as any).turnstile.execute(passwordTurnstileWidgetId); } catch {}
+      for (let i = 0; i < 40; i++) {
+        if (passwordTurnstileToken) return passwordTurnstileToken;
+        if (passwordTurnstileInteractive) return '';
+        await new Promise(r => setTimeout(r, 100));
+      }
+    }
+    return passwordTurnstileToken;
+  }
+
   async function handleUnlockShare(e?: Event) {
     if (e) e.preventDefault();
     if (!passwordInput.trim()) {
       passwordError = 'Please enter the password.';
       return;
     }
-    if (sitekey && !passwordTurnstileToken) {
-      passwordError = 'Please complete the security check.';
-      return;
+    if (sitekey) {
+      const token = await waitForPasswordTurnstileToken();
+      if (!token) {
+        passwordError = passwordTurnstileInteractive ? '' : 'Please complete the security check.';
+        return;
+      }
+      passwordTurnstileToken = token;
     }
 
     try {
@@ -239,6 +289,7 @@ import { slide } from 'svelte/transition';
       if (passwordTurnstileWidgetId && (window as any).turnstile) {
         (window as any).turnstile.reset(passwordTurnstileWidgetId);
         passwordTurnstileToken = '';
+        setTimeout(renderPasswordTurnstile, 50);
       }
     } finally {
       unlocking = false;
@@ -688,6 +739,28 @@ import { slide } from 'svelte/transition';
 
   let sitekey = $state('');
 
+  // Kick off sitekey fetch immediately so it runs in parallel with the Turnstile script load.
+  const sitekeyPromise: Promise<string> = typeof window !== 'undefined'
+    ? getTurnstileSitekey().then(k => { sitekey = k; return k; })
+    : Promise.resolve('');
+
+  function maybeRenderGateTurnstile() {
+    if (typeof window === 'undefined') return;
+    if ((window as any).turnstile && widgetContainer && !turnstileWidgetId && sitekey && (data as any).turnstileRequired) {
+      turnstileWidgetId = (window as any).turnstile.render(widgetContainer, {
+        sitekey,
+        theme: 'dark',
+        action: 'share-gate',
+        execution: 'execute',
+        appearance: 'interaction-only',
+        callback: (window as any).onTurnstileSuccess
+      });
+      (window as any).turnstile.execute(turnstileWidgetId);
+    }
+    renderRequestTurnstile();
+    renderPasswordTurnstile();
+  }
+
   if (typeof window !== 'undefined') {
     (window as any).onTurnstileSuccess = async (token: string) => {
       verifyingTurnstile = true;
@@ -713,21 +786,7 @@ import { slide } from 'svelte/transition';
       }
     };
 
-    (window as any).onTurnstileLoad = () => {
-      if ((window as any).turnstile && widgetContainer && !turnstileWidgetId && sitekey) {
-        turnstileWidgetId = (window as any).turnstile.render(widgetContainer, {
-          sitekey,
-          theme: 'dark',
-          action: 'share-gate',
-          execution: 'execute',
-          appearance: 'execute',
-          callback: (window as any).onTurnstileSuccess
-        });
-        (window as any).turnstile.execute(turnstileWidgetId);
-      }
-      renderRequestTurnstile();
-      renderPasswordTurnstile();
-    };
+    (window as any).onTurnstileLoad = maybeRenderGateTurnstile;
   }
 
   function isTyping(e: Event): boolean {
@@ -827,8 +886,7 @@ import { slide } from 'svelte/transition';
   }
 
   onMount(() => {
-    getTurnstileSitekey().then(k => {
-      sitekey = k;
+    sitekeyPromise.then(() => {
       if ((window as any).turnstile) {
         (window as any).onTurnstileLoad();
       }
@@ -1056,6 +1114,7 @@ import { slide } from 'svelte/transition';
   {/if}
 
   {#if data.turnstileRequired || data.expired || data.passwordRequired}
+    <link rel="preconnect" href="https://challenges.cloudflare.com" />
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
   {/if}
 </svelte:head>
@@ -1114,15 +1173,18 @@ import { slide } from 'svelte/transition';
         </div>
 
         {#if sitekey}
-          <div style="display: flex; justify-content: center; min-height: 65px; margin: 4px 0;">
+          <div style="position: relative; margin: 4px 0;">
             <div bind:this={passwordWidgetContainer}></div>
           </div>
+          {#if passwordTurnstileInteractive}
+            <p style="color: #a1a1aa; font-size: 0.8rem; margin: 0 0 4px;">Please verify you are human to continue.</p>
+          {/if}
         {/if}
 
         <button
           type="submit"
           class="btn"
-          disabled={unlocking || isLockedOut || (sitekey ? !passwordTurnstileToken : false) || !passwordInput.trim()}
+          disabled={unlocking || isLockedOut || !passwordInput.trim()}
           style="width: 100%; padding: 12px 20px; font-size: 1rem; background: var(--text-color); color: var(--bg-color); font-weight: 500; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px;"
         >
           {#if unlocking}
@@ -1141,6 +1203,11 @@ import { slide } from 'svelte/transition';
     <div bind:this={widgetContainer}></div>
     {#if turnstileError}
       <p style="color: #ff5555; margin-top: 1rem;">{turnstileError}</p>
+    {:else}
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 14px;">
+        <div class="gate-spinner"></div>
+        <p style="color: #a1a1aa; font-size: 0.9rem; margin: 0;">{verifyingTurnstile ? 'Verifying…' : 'Loading gallery…'}</p>
+      </div>
     {/if}
   </div>
 {:else if data.expired}
@@ -1189,14 +1256,17 @@ import { slide } from 'svelte/transition';
           </div>
           {#if sitekey}
             <div style="margin: 4px 0;">
-              <div bind:this={requestWidgetContainer} style="min-height: 65px;"></div>
+              <div bind:this={requestWidgetContainer} style="position: relative;"></div>
+              {#if reqTurnstileInteractive}
+                <p style="color: #a1a1aa; font-size: 0.8rem; margin: 4px 0 0;">Please verify you are human to continue.</p>
+              {/if}
             </div>
           {/if}
           <div style="display: flex; gap: 10px; margin-top: 8px;">
             <button type="button" class="btn" onclick={() => showRequestForm = false} style="flex: 1; background: transparent; border: 1px solid var(--glass-border); color: #ccc;">
               Cancel
             </button>
-            <button type="submit" class="btn" disabled={reqSubmitting || (sitekey ? !reqTurnstileToken : false)} style="flex: 2; background: var(--text-color); color: var(--bg-color);">
+            <button type="submit" class="btn" disabled={reqSubmitting} style="flex: 2; background: var(--text-color); color: var(--bg-color);">
               {reqSubmitting ? 'Sending Request...' : 'Send Request'}
             </button>
           </div>
@@ -2373,6 +2443,14 @@ import { slide } from 'svelte/transition';
   @keyframes spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
+  }
+  .gate-spinner {
+    width: 32px;
+    height: 32px;
+    border: 3px solid rgba(255, 255, 255, 0.15);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
   }
   .folder-search-input {
     flex: 1;
