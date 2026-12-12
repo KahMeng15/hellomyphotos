@@ -125,6 +125,7 @@ export class ScannerService {
       let folderHealed = false;
       const fileMap = new Map<string, { fullPath: string; isStaged: boolean }>();
       let totalEntriesSeen = 0;
+      const subdirs = new Set<string>();
 
       // 1. Permanent media layer (non-staged)
       if (mediaExists) {
@@ -134,6 +135,8 @@ export class ScannerService {
             totalEntriesSeen++;
             if (f.isFile() && !f.name.startsWith('.')) {
               fileMap.set(f.name, { fullPath: path.join(mediaDir, f.name), isStaged: false });
+            } else if (f.isDirectory() && !f.name.startsWith('.')) {
+              subdirs.add(f.name);
             }
           }
         } catch (err: any) {
@@ -152,6 +155,8 @@ export class ScannerService {
               if (!fileMap.has(f.name)) {
                 fileMap.set(f.name, { fullPath: path.join(stagingDir, f.name), isStaged: true });
               }
+            } else if (f.isDirectory() && !f.name.startsWith('.')) {
+              subdirs.add(f.name);
             }
           }
         } catch (err: any) {
@@ -292,6 +297,44 @@ export class ScannerService {
         await redis.del(`folder_dirs_v2:${parent}`).catch(() => {});
       } catch (cacheErr) {
         // non-critical
+      }
+
+      // Enqueue scans for subdirectories discovered on disk that have no DB rows
+      // yet, so newly-created child folders get indexed. Without this, a scan of
+      // a parent folder only indexes files directly inside it — a brand-new
+      // subfolder is invisible on the site until someone browses into it
+      // (impossible, since it isn't listed) or a full recursive scan runs (see
+      // Tideguards incident, 2026-12-12). Already-indexed children are skipped:
+      // they are rescanned by the folder-listing endpoint's browse-time scan.
+      if (subdirs.size > 0) {
+        try {
+          const childPaths = [...subdirs].map(sub => folderPath ? `${folderPath}/${sub}` : sub);
+          const indexedRes = await query(`
+            SELECT DISTINCT folder_path FROM (
+              SELECT folder_path FROM media_files WHERE folder_path = ANY($1::text[])
+              UNION
+              SELECT folder_path FROM folder_settings WHERE folder_path = ANY($1::text[])
+            ) f
+          `, [childPaths]);
+          const indexed = new Set(indexedRes.rows.map(r => r.folder_path));
+          const missing = childPaths.filter(p => !indexed.has(p));
+
+          if (missing.length > 0) {
+            const { scannerQueue } = await import('../../queue/scannerQueue');
+            for (const childPath of missing) {
+              const safeJobId = `scan_${childPath}`.replace(/:/g, '_');
+              try {
+                // jobId dedupes: a job with the same ID already waiting/active is skipped
+                await scannerQueue.add('scan-directory', { folderPath: childPath }, { jobId: safeJobId });
+              } catch (enqueueErr: any) {
+                console.warn(`[Scanner] Failed to enqueue child scan for ${childPath}:`, enqueueErr.message);
+              }
+            }
+            console.log(`[Scanner] Enqueued ${missing.length} unindexed child scan(s) for ${folderPath}`);
+          }
+        } catch (childErr: any) {
+          console.warn(`[Scanner] Failed to enqueue unindexed child scans for ${folderPath}:`, childErr.message);
+        }
       }
 
     } catch (err: any) {

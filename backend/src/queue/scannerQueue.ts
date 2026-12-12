@@ -70,5 +70,12 @@ if (process.env.IS_WORKER === 'true') {
 
   scannerWorker.on('failed', (job, err) => {
     console.error(`[Scanner Worker] Job failed for ${job?.name}: ${job?.data?.folderPath ?? ''}`, err);
+    // Surface in system_logs so failed scans (e.g. stalled jobs that leave a
+    // folder unindexed) are visible in the admin UI instead of silently
+    // dropping a folder from the site (see Tideguards incident, 2026-12-12).
+    query(
+      `INSERT INTO system_logs (level, message) VALUES ('error', $1)`,
+      [`[Scanner Worker] Job ${job?.name ?? 'unknown'} failed for folder '${job?.data?.folderPath ?? ''}': ${err?.message ?? 'unknown error'}`]
+    ).catch(() => {});
   });
 }
