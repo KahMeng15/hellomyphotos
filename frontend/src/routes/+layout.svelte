@@ -11,6 +11,8 @@
 import Search from '@lucide/svelte/icons/search';
 import Loader2 from '@lucide/svelte/icons/loader-2';
   import { frontendLogger } from '$lib/utils/frontendLogger';
+  import BackendDownPage from '$lib/components/BackendDownPage.svelte';
+  import { backendDown, reportBackendDown } from '$lib/stores/backendDown';
   // @ts-ignore - Ignore virtual module type resolution
   import { pwaInfo } from 'virtual:pwa-info';
   import MandatorySetupModal from '$lib/components/MandatorySetupModal.svelte';
@@ -139,8 +141,8 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     } catch (err: any) {
       const path = page.url.pathname;
       if (err instanceof BackendError) {
-        // Backend is unreachable — stay on the current page but warn the user
-        toast.error(`Backend unreachable: ${err.message}`);
+        // Backend is down/unreachable — show a full-screen error page (refresh to recover)
+        reportBackendDown(err.statusCode ?? null);
       } else {
         // Unknown error — fall back to redirecting to login for protected routes
         if (!path.startsWith('/share/') && path !== '/login' && path !== '/') {
@@ -290,6 +292,9 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
 </svelte:head>
 
 <div class="app-layout">
+  {#if $backendDown}
+    <BackendDownPage />
+  {:else}
   {#if page.url.pathname !== '/login' && ($currentUser || page.url.pathname !== '/')}
     {#if isSidebarOpen && windowWidth <= 768}
       <div class="sidebar-backdrop" onclick={() => toggleSidebar(false)} transition:fade={{duration: 200}}></div>
@@ -400,6 +405,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   <KeyboardShortcutsModal bind:show={$shortcutsModalOpen} />
 
   <Toast />
+  {/if}
 </div>
 
 <style>
