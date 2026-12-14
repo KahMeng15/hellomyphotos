@@ -58,6 +58,6 @@
     "sharp": "$sharp",
     "brace-expansion": "^5.0.10",
     "fflate": "^0.8.2",
-    "minimatch": "^11.0.5"
+    "minimatch": "^11.0.7"
   }
 }
