@@ -1069,12 +1069,18 @@ import LogOut from '@lucide/svelte/icons/log-out';
     if (data.error) return 'Shared Gallery';
     if (singleSelectedMedia) return singleSelectedMedia.file_name;
     if (personName) return personName;
+    if (data.folderName) return data.folderName;
     const folderName = data.folderPath ? data.folderPath.split('/').pop() : '';
     return folderName ? folderName : 'Shared Album';
   });
 
   // Subtitle / Description calculation
   let metaDescription = $derived.by(() => {
+    if (data.folderDescription) return data.folderDescription;
+    const baseName = data.folderName || (data.folderPath ? data.folderPath.split('/').pop() : '') || '';
+    const fileCount = (data.files || []).length;
+    if (baseName && fileCount > 0) return `${fileCount} photo${fileCount === 1 ? '' : 's'} — ${baseName}`;
+    if (baseName) return baseName;
     return 'hellomyphotos';
   });
 

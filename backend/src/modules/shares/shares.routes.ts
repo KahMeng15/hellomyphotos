@@ -487,6 +487,9 @@ export async function sharesRoutes(fastify: FastifyInstance) {
           files: [],
           directories: [],
           folderCoverId: null,
+          folderPath,
+          baseFolderPath: share.folder_path || folderPath,
+          folderDescription: '',
           folderName,
           crawlerPreview: true
         });
@@ -521,10 +524,12 @@ export async function sharesRoutes(fastify: FastifyInstance) {
         const folderPath = share.folder_path || '';
         const folderName = folderPath ? (folderPath.split('/').pop() || folderPath) : (share.person_id ? 'Person Gallery' : 'Shared Album');
         let coverId = share.media_id || null;
+        let folderDescription = '';
         if (!coverId && folderPath) {
           const fsRes = await query('SELECT cover_media_id, auto_cover_media_id, description FROM folder_settings WHERE folder_path = $1', [folderPath]);
           if (fsRes.rows.length > 0) {
             coverId = fsRes.rows[0].cover_media_id || fsRes.rows[0].auto_cover_media_id || null;
+            folderDescription = fsRes.rows[0].description || '';
           }
         }
         return reply.send({
@@ -532,6 +537,9 @@ export async function sharesRoutes(fastify: FastifyInstance) {
           files: [],
           directories: [],
           folderCoverId: coverId,
+          folderPath,
+          baseFolderPath: share.folder_path || folderPath,
+          folderDescription,
           folderName,
           crawlerPreview: true
         });
