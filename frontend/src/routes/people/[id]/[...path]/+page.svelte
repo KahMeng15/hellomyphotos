@@ -22,36 +22,34 @@
   import type { PageData } from './$types';
   import { onMount, onDestroy } from 'svelte';
   import { copyToClipboard } from '$lib/utils/clipboard';
-  import { 
-    ArrowDownUp, 
-    ChevronLeft, 
-    LayoutGrid, 
-    Share2, 
-    Check, 
-    Copy, 
-    Trash2, 
-    Clock, 
-    User, 
-    Folder, 
-    Power, 
-    Pencil, 
-    Download, 
-    Search, 
-    X, 
-    Loader2, 
-    Merge, 
-    List, 
-    Image as ImageIcon, 
-    Film, 
-    AlertCircle,
-    Lock,
-    Key,
-    Eye,
-    EyeOff,
-    Sparkles,
-    Tag,
-    Heart
-  } from '@lucide/svelte';
+  import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import Share2 from '@lucide/svelte/icons/share-2';
+import Check from '@lucide/svelte/icons/check';
+import Copy from '@lucide/svelte/icons/copy';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Clock from '@lucide/svelte/icons/clock';
+import User from '@lucide/svelte/icons/user';
+import Folder from '@lucide/svelte/icons/folder';
+import Power from '@lucide/svelte/icons/power';
+import Pencil from '@lucide/svelte/icons/pencil';
+import Download from '@lucide/svelte/icons/download';
+import Search from '@lucide/svelte/icons/search';
+import X from '@lucide/svelte/icons/x';
+import Loader2 from '@lucide/svelte/icons/loader-2';
+import Merge from '@lucide/svelte/icons/merge';
+import List from '@lucide/svelte/icons/list';
+import ImageIcon from '@lucide/svelte/icons/image';
+import Film from '@lucide/svelte/icons/film';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
+import Lock from '@lucide/svelte/icons/lock';
+import Key from '@lucide/svelte/icons/key';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Tag from '@lucide/svelte/icons/tag';
+import Heart from '@lucide/svelte/icons/heart';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { toast } from '$lib/stores/toast';

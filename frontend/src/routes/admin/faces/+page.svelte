@@ -2,7 +2,10 @@
   import BlurhashImage from '$lib/components/BlurhashImage.svelte';
   import { getThumbnailUrl, API_BASE } from '$lib/api/media';
   import type { PageData } from './$types';
-  import { ChevronLeft, Check, Merge, X } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Check from '@lucide/svelte/icons/check';
+import Merge from '@lucide/svelte/icons/merge';
+import X from '@lucide/svelte/icons/x';
   
   let { data }: { data: PageData } = $props();
   

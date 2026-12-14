@@ -1,6 +1,6 @@
 <script lang="ts">
   import { pushModal, popModal } from '$lib/stores/modalStack';
-  import { X } from '@lucide/svelte';
+  import X from '@lucide/svelte/icons/x';
 
   let {
     id,

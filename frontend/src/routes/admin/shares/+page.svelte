@@ -2,11 +2,33 @@
   import { onMount } from 'svelte';
   import { copyToClipboard } from '$lib/utils/clipboard';
   import { API_BASE } from '$lib/api/media';
-  import { 
-    ChevronLeft, Trash2, Link as LinkIcon, Folder, Image, User, Copy, Check, 
-    Pencil, Power, PowerOff, Shield, ShieldAlert, Clock, Search, X, Plus, 
-    AlertTriangle, RefreshCw, Mail, ExternalLink, Send, Lock, Eye, EyeOff, Sparkles, Tag
-  } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import LinkIcon from '@lucide/svelte/icons/link';
+import Folder from '@lucide/svelte/icons/folder';
+import Image from '@lucide/svelte/icons/image';
+import User from '@lucide/svelte/icons/user';
+import Copy from '@lucide/svelte/icons/copy';
+import Check from '@lucide/svelte/icons/check';
+import Pencil from '@lucide/svelte/icons/pencil';
+import Power from '@lucide/svelte/icons/power';
+import PowerOff from '@lucide/svelte/icons/power-off';
+import Shield from '@lucide/svelte/icons/shield';
+import ShieldAlert from '@lucide/svelte/icons/shield-alert';
+import Clock from '@lucide/svelte/icons/clock';
+import Search from '@lucide/svelte/icons/search';
+import X from '@lucide/svelte/icons/x';
+import Plus from '@lucide/svelte/icons/plus';
+import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import Mail from '@lucide/svelte/icons/mail';
+import ExternalLink from '@lucide/svelte/icons/external-link';
+import Send from '@lucide/svelte/icons/send';
+import Lock from '@lucide/svelte/icons/lock';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Tag from '@lucide/svelte/icons/tag';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import Modal from '$lib/components/Modal.svelte';
   import { 

@@ -2,7 +2,10 @@
   import { API_BASE } from '$lib/api/media';
   import { toast } from '$lib/stores/toast';
   import { loadAuthUser } from '$lib/stores/auth';
-  import { User, Mail, Lock, Shield } from '@lucide/svelte';
+  import User from '@lucide/svelte/icons/user';
+import Mail from '@lucide/svelte/icons/mail';
+import Lock from '@lucide/svelte/icons/lock';
+import Shield from '@lucide/svelte/icons/shield';
 
   let name = $state('');
   let email = $state('');

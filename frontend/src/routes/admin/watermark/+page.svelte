@@ -1,10 +1,21 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { API_BASE } from '$lib/api/media';
-  import {
-    ChevronLeft, ShieldAlert, ShieldCheck, Save, Plus, Copy, Trash2,
-    Type, Image, Sliders, Eye, Download, RefreshCw, Check, Camera
-  } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ShieldAlert from '@lucide/svelte/icons/shield-alert';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import Save from '@lucide/svelte/icons/save';
+import Plus from '@lucide/svelte/icons/plus';
+import Copy from '@lucide/svelte/icons/copy';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Type from '@lucide/svelte/icons/type';
+import Image from '@lucide/svelte/icons/image';
+import Sliders from '@lucide/svelte/icons/sliders';
+import Eye from '@lucide/svelte/icons/eye';
+import Download from '@lucide/svelte/icons/download';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import Check from '@lucide/svelte/icons/check';
+import Camera from '@lucide/svelte/icons/camera';
   import { toast } from '$lib/stores/toast';
 
   interface SampleImage {

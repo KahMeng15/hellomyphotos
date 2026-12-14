@@ -8,40 +8,38 @@
   import LineChart from '$lib/components/LineChart.svelte';
   import PeakHoursHeatmap from '$lib/components/PeakHoursHeatmap.svelte';
   import TechnicalAnalytics from '$lib/components/TechnicalAnalytics.svelte';
-  import {
-    ChevronLeft,
-    BarChart3,
-    Image as ImageIcon,
-    Video,
-    Eye,
-    Link as LinkIcon,
-    Users,
-    Globe,
-    MonitorSmartphone,
-    Activity,
-    Monitor,
-    Smartphone,
-    Tablet,
-    Bot,
-    Fingerprint,
-    Clock,
-    Download,
-    Folder,
-    ShieldAlert,
-    Repeat,
-    ArrowLeftRight,
-    Settings2,
-    Shield,
-    FolderOpen,
-    Lock,
-    UserX,
-    FileQuestion,
-    TrendingUp,
-    Layers,
-    ArrowDownToLine,
-    Zap,
-    RefreshCw
-  } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
+import ImageIcon from '@lucide/svelte/icons/image';
+import Video from '@lucide/svelte/icons/video';
+import Eye from '@lucide/svelte/icons/eye';
+import LinkIcon from '@lucide/svelte/icons/link';
+import Users from '@lucide/svelte/icons/users';
+import Globe from '@lucide/svelte/icons/globe';
+import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
+import Activity from '@lucide/svelte/icons/activity';
+import Monitor from '@lucide/svelte/icons/monitor';
+import Smartphone from '@lucide/svelte/icons/smartphone';
+import Tablet from '@lucide/svelte/icons/tablet';
+import Bot from '@lucide/svelte/icons/bot';
+import Fingerprint from '@lucide/svelte/icons/fingerprint';
+import Clock from '@lucide/svelte/icons/clock';
+import Download from '@lucide/svelte/icons/download';
+import Folder from '@lucide/svelte/icons/folder';
+import ShieldAlert from '@lucide/svelte/icons/shield-alert';
+import Repeat from '@lucide/svelte/icons/repeat';
+import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
+import Settings2 from '@lucide/svelte/icons/settings-2';
+import Shield from '@lucide/svelte/icons/shield';
+import FolderOpen from '@lucide/svelte/icons/folder-open';
+import Lock from '@lucide/svelte/icons/lock';
+import UserX from '@lucide/svelte/icons/user-x';
+import FileQuestion from '@lucide/svelte/icons/file-question';
+import TrendingUp from '@lucide/svelte/icons/trending-up';
+import Layers from '@lucide/svelte/icons/layers';
+import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
+import Zap from '@lucide/svelte/icons/zap';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
   const folderPath = $derived(page.params.path || '');
   const fromFolder = $derived(page.url.searchParams.get('from'));

@@ -17,11 +17,57 @@ import { slide } from 'svelte/transition';
   import ZipDownloadModal from '$lib/components/ZipDownloadModal.svelte';
   import { currentUser } from '$lib/stores/auth';
   import { updatePreferences } from '$lib/api/auth';
-  import { ChevronLeft, ArrowDownUp, LayoutGrid, Download, Share2, Settings, Check, Copy, Trash2, Clock, MoreVertical, Folder, User, BarChart3, Power, Calendar, Mail, RefreshCw, AlertCircle, Pencil, List, Image as ImageIcon, Film, Search, X, Loader2, Sparkles, Layers, Cloud, ExternalLink, FolderPlus, Pause, Play, QrCode, Unlink, Radio, Heart, SlidersHorizontal, RotateCcw, Minimize2, Shield, Lock, Key, Eye, EyeOff, Tag, HardDrive } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import Download from '@lucide/svelte/icons/download';
+import Share2 from '@lucide/svelte/icons/share-2';
+import Settings from '@lucide/svelte/icons/settings';
+import Check from '@lucide/svelte/icons/check';
+import Copy from '@lucide/svelte/icons/copy';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Clock from '@lucide/svelte/icons/clock';
+import MoreVertical from '@lucide/svelte/icons/more-vertical';
+import Folder from '@lucide/svelte/icons/folder';
+import User from '@lucide/svelte/icons/user';
+import BarChart3 from '@lucide/svelte/icons/bar-chart-3';
+import Power from '@lucide/svelte/icons/power';
+import Calendar from '@lucide/svelte/icons/calendar';
+import Mail from '@lucide/svelte/icons/mail';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
+import Pencil from '@lucide/svelte/icons/pencil';
+import List from '@lucide/svelte/icons/list';
+import ImageIcon from '@lucide/svelte/icons/image';
+import Film from '@lucide/svelte/icons/film';
+import Search from '@lucide/svelte/icons/search';
+import X from '@lucide/svelte/icons/x';
+import Loader2 from '@lucide/svelte/icons/loader-2';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Layers from '@lucide/svelte/icons/layers';
+import Cloud from '@lucide/svelte/icons/cloud';
+import ExternalLink from '@lucide/svelte/icons/external-link';
+import FolderPlus from '@lucide/svelte/icons/folder-plus';
+import Pause from '@lucide/svelte/icons/pause';
+import Play from '@lucide/svelte/icons/play';
+import QrCode from '@lucide/svelte/icons/qr-code';
+import Unlink from '@lucide/svelte/icons/unlink';
+import Radio from '@lucide/svelte/icons/radio';
+import Heart from '@lucide/svelte/icons/heart';
+import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import Minimize2 from '@lucide/svelte/icons/minimize-2';
+import Shield from '@lucide/svelte/icons/shield';
+import Lock from '@lucide/svelte/icons/lock';
+import Key from '@lucide/svelte/icons/key';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
+import Tag from '@lucide/svelte/icons/tag';
+import HardDrive from '@lucide/svelte/icons/hard-drive';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { getFolderGDriveSync, enableFolderGDriveSync, triggerFolderGDriveSync, togglePauseFolderGDriveSync, disableFolderGDriveSync, listGoogleAccounts, listGoogleDriveFolders, getGoogleAccountStorageQuota, getCaesiumSettings, updateFolderCaesiumSettings, updateFolderWatermarkSettings, type FolderSyncInfo, type GoogleAccount, type GoogleDriveStorageQuota, type CaesiumConfig } from '$lib/api/gdrive';
-  import QRCode from 'qrcode';
+  type QRCodeModule = { toDataURL: (text: string, opts?: Record<string, unknown>) => Promise<string> };
   
   let { data }: { data: PageData } = $props();
 
@@ -99,6 +145,7 @@ import { slide } from 'svelte/transition';
     showGDriveQrModal = true;
     isGeneratingGDriveQr = true;
     try {
+      const QRCode = await import('qrcode') as unknown as QRCodeModule;
       gdriveQrDataUrl = await QRCode.toDataURL(link, {
         width: 320,
         margin: 2,

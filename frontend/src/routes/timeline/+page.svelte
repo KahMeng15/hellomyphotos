@@ -7,7 +7,8 @@
   import { onMount, onDestroy } from 'svelte';
   import { fade } from 'svelte/transition';
   import type { PageData } from './$types';
-  import { ArrowDownUp, LayoutGrid } from '@lucide/svelte';
+  import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { clickOutside } from '$lib/actions/clickOutside';
 
   let { data }: { data: PageData } = $props();

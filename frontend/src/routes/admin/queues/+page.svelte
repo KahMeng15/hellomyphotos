@@ -1,7 +1,20 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { API_BASE } from '$lib/api/media';
-  import { ChevronLeft, Activity, Play, Pause, Square, Trash2, Cpu, ShieldCheck, Save, Layers, Image, RefreshCw, Video, AlertCircle } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Activity from '@lucide/svelte/icons/activity';
+import Play from '@lucide/svelte/icons/play';
+import Pause from '@lucide/svelte/icons/pause';
+import Square from '@lucide/svelte/icons/square';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Cpu from '@lucide/svelte/icons/cpu';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import Save from '@lucide/svelte/icons/save';
+import Layers from '@lucide/svelte/icons/layers';
+import Image from '@lucide/svelte/icons/image';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import Video from '@lucide/svelte/icons/video';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
   import Modal from '$lib/components/Modal.svelte';
 
   let queues = $state<any>({});

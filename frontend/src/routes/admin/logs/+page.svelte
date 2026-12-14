@@ -1,7 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { API_BASE } from '$lib/api/media';
-  import { ChevronLeft, Terminal, Server, Globe, KeyRound, Settings, Cpu, Search, X, ArrowUp, Clock } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Terminal from '@lucide/svelte/icons/terminal';
+import Server from '@lucide/svelte/icons/server';
+import Globe from '@lucide/svelte/icons/globe';
+import KeyRound from '@lucide/svelte/icons/key-round';
+import Settings from '@lucide/svelte/icons/settings';
+import Cpu from '@lucide/svelte/icons/cpu';
+import Search from '@lucide/svelte/icons/search';
+import X from '@lucide/svelte/icons/x';
+import ArrowUp from '@lucide/svelte/icons/arrow-up';
+import Clock from '@lucide/svelte/icons/clock';
 
   let logs = $state<string[]>([]);
   let archives = $state<string[]>([]);

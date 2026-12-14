@@ -35,7 +35,9 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Play, Layers, Heart } from '@lucide/svelte';
+  import Play from '@lucide/svelte/icons/play';
+import Layers from '@lucide/svelte/icons/layers';
+import Heart from '@lucide/svelte/icons/heart';
 
   let { 
     hash, 

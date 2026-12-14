@@ -1,7 +1,11 @@
 <script lang="ts">
   import Modal from '$lib/components/Modal.svelte';
   import { prepareFolderZip, getZipJobStatus, getZipDownloadUrl, type ZipPartInfo } from '$lib/api/media';
-  import { Loader2, Check, AlertCircle, Archive, Download } from '@lucide/svelte';
+  import Loader2 from '@lucide/svelte/icons/loader-2';
+import Check from '@lucide/svelte/icons/check';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
+import Archive from '@lucide/svelte/icons/archive';
+import Download from '@lucide/svelte/icons/download';
 
   let {
     show = $bindable(false),

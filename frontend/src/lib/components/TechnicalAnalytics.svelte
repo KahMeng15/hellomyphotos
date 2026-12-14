@@ -1,26 +1,24 @@
 <script lang="ts">
   import ExpandableList from '$lib/components/ExpandableList.svelte';
   import HoverThumb from '$lib/components/HoverThumb.svelte';
-  import {
-    Gauge,
-    Clock,
-    Eye,
-    Download,
-    Wifi,
-    Monitor,
-    Folder,
-    Layers,
-    Sparkles,
-    SlidersHorizontal,
-    Compass,
-    ZoomIn,
-    Info,
-    FileText,
-    ArrowDownUp,
-    Share2,
-    CheckCircle2,
-    Zap
-  } from '@lucide/svelte';
+  import Gauge from '@lucide/svelte/icons/gauge';
+import Clock from '@lucide/svelte/icons/clock';
+import Eye from '@lucide/svelte/icons/eye';
+import Download from '@lucide/svelte/icons/download';
+import Wifi from '@lucide/svelte/icons/wifi';
+import Monitor from '@lucide/svelte/icons/monitor';
+import Folder from '@lucide/svelte/icons/folder';
+import Layers from '@lucide/svelte/icons/layers';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+import Compass from '@lucide/svelte/icons/compass';
+import ZoomIn from '@lucide/svelte/icons/zoom-in';
+import Info from '@lucide/svelte/icons/info';
+import FileText from '@lucide/svelte/icons/file-text';
+import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import Share2 from '@lucide/svelte/icons/share-2';
+import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
+import Zap from '@lucide/svelte/icons/zap';
 
   interface Props {
     technical: any;

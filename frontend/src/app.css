@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Great+Vibes&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
+/* Self-hosted Google Fonts (latin + latin-ext) — see static/fonts/google/fonts.css */
+@import url('/fonts/google/fonts.css');
 
 @font-face {
   font-family: 'Cabinet Grotesk';

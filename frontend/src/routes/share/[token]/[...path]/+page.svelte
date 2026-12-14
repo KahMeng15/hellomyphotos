@@ -3,8 +3,11 @@ import { slide } from 'svelte/transition';
 
   import BlurhashImage from '$lib/components/BlurhashImage.svelte';
   import CoverImage from '$lib/components/CoverImage.svelte';
-  import Lightbox from '$lib/components/Lightbox.svelte';
-  import ZipDownloadModal from '$lib/components/ZipDownloadModal.svelte';
+  // Lazy-loaded on first use to keep the initial share-page bundle small
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let LightboxComp: any = $state(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let ZipDownloadModalComp: any = $state(null);
   import { getThumbnailUrl, getPreviewUrl, getStreamUrl, setFolderCover, getFolderZipUrl, setFolderDescription, toggleFavorite } from '$lib/api/media';
   import { toast } from '$lib/stores/toast';
   import { computeCoverObjectPosition } from '$lib/utils/cover';
@@ -15,9 +18,35 @@ import { slide } from 'svelte/transition';
   import { page } from '$app/state';
   import { onMount, onDestroy } from 'svelte';
   import type { PageData } from './$types';
-  import { ChevronLeft, ArrowDownUp, LayoutGrid, Download, Share2, Settings, X, ChevronDown, Check, Copy, Trash2, Clock, Folder, AlertCircle, List, Image as ImageIcon, Film, Search, Loader2, Radio, RefreshCw, Sparkles, Layers, Heart, Lock, Eye, EyeOff, LogOut } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import Download from '@lucide/svelte/icons/download';
+import Share2 from '@lucide/svelte/icons/share-2';
+import Settings from '@lucide/svelte/icons/settings';
+import X from '@lucide/svelte/icons/x';
+import ChevronDown from '@lucide/svelte/icons/chevron-down';
+import Check from '@lucide/svelte/icons/check';
+import Copy from '@lucide/svelte/icons/copy';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Clock from '@lucide/svelte/icons/clock';
+import Folder from '@lucide/svelte/icons/folder';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
+import List from '@lucide/svelte/icons/list';
+import ImageIcon from '@lucide/svelte/icons/image';
+import Film from '@lucide/svelte/icons/film';
+import Search from '@lucide/svelte/icons/search';
+import Loader2 from '@lucide/svelte/icons/loader-2';
+import Radio from '@lucide/svelte/icons/radio';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import Sparkles from '@lucide/svelte/icons/sparkles';
+import Layers from '@lucide/svelte/icons/layers';
+import Heart from '@lucide/svelte/icons/heart';
+import Lock from '@lucide/svelte/icons/lock';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
+import LogOut from '@lucide/svelte/icons/log-out';
   import { clickOutside } from '$lib/actions/clickOutside';
-  import { getTurnstileSitekey } from '$lib/api/turnstile';
   import { API_BASE } from '$lib/api/media';
   import { tracker } from '$lib/utils/analyticsTracker';
   
@@ -49,6 +78,7 @@ import { slide } from 'svelte/transition';
 
   let widgetContainer: HTMLElement;
   let turnstileWidgetId: string | null = null;
+  let gateTurnstileInteractive = $state(false);
   
   type SortMode = 'newest' | 'oldest' | 'a-z' | 'z-a';
   type ViewMode = 'small-fit' | 'large-fit' | 'small-square' | 'large-square' | 'compact-list';
@@ -108,6 +138,7 @@ import { slide } from 'svelte/transition';
     zipTargetFolderPath = folderPath;
     zipTargetFolderName = folderName || (folderPath ? folderPath.split('/').pop() : 'Photos') || 'Photos';
     showZipProgressModal = true;
+    import('$lib/components/ZipDownloadModal.svelte').then(m => { ZipDownloadModalComp = m.default; });
   }
 
   let showRequestForm = $state(false);
@@ -664,9 +695,14 @@ import { slide } from 'svelte/transition';
     }
   }
 
-  function openLightbox(index: number) {
+  async function ensureLightboxLoaded() {
+    if (!LightboxComp) LightboxComp = (await import('$lib/components/Lightbox.svelte')).default;
+  }
+
+  async function openLightbox(index: number) {
     selectedMediaIndex = index;
     syncUrl(index, true);
+    ensureLightboxLoaded();
   }
   
   function closeLightbox() {
@@ -699,6 +735,7 @@ import { slide } from 'svelte/transition';
       if (idx >= 0) {
         selectedMediaIndex = idx;
         autoOpened = true;
+        ensureLightboxLoaded();
       }
     }
   });
@@ -737,12 +774,8 @@ import { slide } from 'svelte/transition';
     });
   }
 
-  let sitekey = $state('');
-
-  // Kick off sitekey fetch immediately so it runs in parallel with the Turnstile script load.
-  const sitekeyPromise: Promise<string> = typeof window !== 'undefined'
-    ? getTurnstileSitekey().then(k => { sitekey = k; return k; })
-    : Promise.resolve('');
+  // Sitekey is inlined into the SSR payload by +page.server.ts — no client fetch needed.
+  let sitekey = $state((data as any).turnstileSitekey || '');
 
   function maybeRenderGateTurnstile() {
     if (typeof window === 'undefined') return;
@@ -753,7 +786,10 @@ import { slide } from 'svelte/transition';
         action: 'share-gate',
         execution: 'execute',
         appearance: 'interaction-only',
-        callback: (window as any).onTurnstileSuccess
+        callback: (window as any).onTurnstileSuccess,
+        'before-interactive-callback': () => {
+          gateTurnstileInteractive = true;
+        }
       });
       (window as any).turnstile.execute(turnstileWidgetId);
     }
@@ -886,11 +922,11 @@ import { slide } from 'svelte/transition';
   }
 
   onMount(() => {
-    sitekeyPromise.then(() => {
-      if ((window as any).turnstile) {
-        (window as any).onTurnstileLoad();
-      }
-    });
+    // Sitekey already resolved from SSR data — render the widget as soon as the
+    // Turnstile script has loaded.
+    if ((window as any).turnstile) {
+      (window as any).onTurnstileLoad();
+    }
 
     sortMode = loadPref<SortMode>('shareSortMode', (data as any).defaultShareSortMode || 'oldest');
     viewMode = loadPref<ViewMode>('shareViewMode', (data as any).defaultShareViewMode || 'small-fit');
@@ -1203,7 +1239,7 @@ import { slide } from 'svelte/transition';
     <div bind:this={widgetContainer}></div>
     {#if turnstileError}
       <p style="color: #ff5555; margin-top: 1rem;">{turnstileError}</p>
-    {:else}
+    {:else if !gateTurnstileInteractive}
       <div style="display: flex; flex-direction: column; align-items: center; gap: 14px;">
         <div class="gate-spinner"></div>
         <p style="color: #a1a1aa; font-size: 0.9rem; margin: 0;">{verifyingTurnstile ? 'Verifying…' : 'Loading gallery…'}</p>
@@ -1755,7 +1791,7 @@ import { slide } from 'svelte/transition';
 {/if}
 
 {#if selectedMediaIndex !== null && sortedFiles[selectedMediaIndex]}
-  <Lightbox 
+  <LightboxComp 
     folderCoverId={data.folderCoverId} 
     media={sortedFiles[selectedMediaIndex]} 
     allowDownload={data.share.allow_download_images} 
@@ -1774,7 +1810,7 @@ import { slide } from 'svelte/transition';
   />
 {/if}
 
-<ZipDownloadModal 
+<ZipDownloadModalComp 
   bind:show={showZipProgressModal} 
   folderPath={zipTargetFolderPath} 
   folderName={zipTargetFolderName} 

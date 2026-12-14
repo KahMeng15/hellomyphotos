@@ -7,7 +7,9 @@
   import { logout } from '$lib/api/auth';
   import { BackendError } from '$lib/api/auth';
   import { currentUser, loadAuthUser } from '$lib/stores/auth';
-  import { LogOut, Search, Loader2 } from '@lucide/svelte';
+  import LogOut from '@lucide/svelte/icons/log-out';
+import Search from '@lucide/svelte/icons/search';
+import Loader2 from '@lucide/svelte/icons/loader-2';
   import { frontendLogger } from '$lib/utils/frontendLogger';
   // @ts-ignore - Ignore virtual module type resolution
   import { pwaInfo } from 'virtual:pwa-info';

@@ -49,15 +49,27 @@ export const load: PageServerLoad = async ({ params, fetch, url, request, getCli
   const xRealIp = request.headers.get('x-real-ip');
   if (xRealIp) forwardHeaders['x-real-ip'] = xRealIp;
 
+  // Fetch the Turnstile sitekey server-side, in parallel with the share fetch,
+  // so the client doesn't need an extra round trip before rendering the widget.
+  const turnstileSitekeyPromise = fetch(`${API_BASE}/api/turnstile/sitekey`)
+    .then(res => (res.ok ? res.json() : { sitekey: '' }))
+    .then(d => d.sitekey || '')
+    .catch(() => '');
+
+  let turnstileSitekey = '';
   try {
-    const res = await fetch(
-      `${API_BASE}/api/shares/${token}${folderPath ? '/' + encodeURIComponent(folderPath) : ''}${search}`,
-      { headers: forwardHeaders }
-    );
+    const [res, _sk] = await Promise.all([
+      fetch(
+        `${API_BASE}/api/shares/${token}${folderPath ? '/' + encodeURIComponent(folderPath) : ''}${search}`,
+        { headers: forwardHeaders }
+      ),
+      turnstileSitekeyPromise
+    ]);
     const data = await res.json();
+    turnstileSitekey = await turnstileSitekeyPromise;
     if (!res.ok) {
       if (res.status === 403 && data.error === 'turnstile_required') {
-        return { turnstileRequired: true, token, files: [], directories: [] };
+        return { turnstileRequired: true, token, files: [], directories: [], turnstileSitekey };
       }
       if ((res.status === 401 || res.status === 429) && data.passwordRequired) {
         return {
@@ -69,6 +81,7 @@ export const load: PageServerLoad = async ({ params, fetch, url, request, getCli
           pageUrl: url.href,
           origin: url.origin,
           turnstileRequired: false,
+          turnstileSitekey,
           isLockedOut: Boolean(data.isLockedOut),
           lockoutMessage: data.lockoutMessage || (res.status === 429 ? data.error : '')
         };
@@ -85,6 +98,7 @@ export const load: PageServerLoad = async ({ params, fetch, url, request, getCli
         pageUrl: url.href,
         origin: url.origin,
         turnstileRequired: false,
+        turnstileSitekey,
         isLockedOut: Boolean(data.isLockedOut),
         lockoutMessage: data.lockoutMessage || ''
       };
@@ -101,7 +115,8 @@ export const load: PageServerLoad = async ({ params, fetch, url, request, getCli
         files: [],
         directories: [],
         pageUrl: url.href,
-        origin: url.origin
+        origin: url.origin,
+        turnstileSitekey
       };
     }
     return {
@@ -123,12 +138,13 @@ export const load: PageServerLoad = async ({ params, fetch, url, request, getCli
       personCoverImgWidth: data.personCoverImgWidth || null,
       personCoverImgHeight: data.personCoverImgHeight || null,
       pageUrl: url.href,
-      origin: url.origin
+      origin: url.origin,
+      turnstileSitekey
     };
   } catch (error: any) {
     if (error.message === 'Share not found') {
-      return { error: 'Invalid or expired share link', files: [] };
+      return { error: 'Invalid or expired share link', files: [], turnstileSitekey };
     }
-    return { error: 'Failed to find share link', files: [] };
+    return { error: 'Failed to find share link', files: [], turnstileSitekey };
   }
 };

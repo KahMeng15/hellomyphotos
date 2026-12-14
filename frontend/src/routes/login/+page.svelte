@@ -2,9 +2,11 @@
   import { goto } from '$app/navigation';
   import { login } from '$lib/api/auth';
   import { currentUser } from '$lib/stores/auth';
-  import { ShieldAlert } from '@lucide/svelte';
-  import { getTurnstileSitekey } from '$lib/api/turnstile';
+  import ShieldAlert from '@lucide/svelte/icons/shield-alert';
   import { onMount, onDestroy } from 'svelte';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
 
   let email = $state('');
   let password = $state('');
@@ -14,7 +16,8 @@
   let widgetContainer: HTMLElement;
   let turnstileWidgetId: string | null = null;
 
-  let sitekey = $state('');
+  // Sitekey is inlined into the SSR payload by +page.server.ts — no client fetch needed.
+  let sitekey = $state(data.turnstileSitekey || '');
 
   if (typeof window !== 'undefined') {
     (window as any).onTurnstileLoad = () => {
@@ -29,7 +32,6 @@
   }
 
   onMount(async () => {
-    sitekey = await getTurnstileSitekey();
     if ((window as any).turnstile) {
       (window as any).onTurnstileLoad();
     }

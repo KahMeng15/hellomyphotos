@@ -8,13 +8,31 @@
   import BlurhashImage from './BlurhashImage.svelte';
   import Modal from './Modal.svelte';
   import { toast } from '$lib/stores/toast';
-  import { Download, Share2, Info, MoreHorizontal, X, ChevronLeft, ChevronRight, Check, ZoomIn, ZoomOut, Clock, Layers, Eye, EyeOff, Cloud, ExternalLink, Copy, QrCode, Heart } from '@lucide/svelte';
+  import Download from '@lucide/svelte/icons/download';
+import Share2 from '@lucide/svelte/icons/share-2';
+import Info from '@lucide/svelte/icons/info';
+import MoreHorizontal from '@lucide/svelte/icons/more-horizontal';
+import X from '@lucide/svelte/icons/x';
+import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
+import Check from '@lucide/svelte/icons/check';
+import ZoomIn from '@lucide/svelte/icons/zoom-in';
+import ZoomOut from '@lucide/svelte/icons/zoom-out';
+import Clock from '@lucide/svelte/icons/clock';
+import Layers from '@lucide/svelte/icons/layers';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
+import Cloud from '@lucide/svelte/icons/cloud';
+import ExternalLink from '@lucide/svelte/icons/external-link';
+import Copy from '@lucide/svelte/icons/copy';
+import QrCode from '@lucide/svelte/icons/qr-code';
+import Heart from '@lucide/svelte/icons/heart';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { formatDate, getRawDate } from '$lib/utils/date';
   import { tracker } from '$lib/utils/analyticsTracker';
   import { getMediaGDriveLink } from '$lib/api/gdrive';
   import { currentUser } from '$lib/stores/auth';
-  import QRCode from 'qrcode';
+  type QRCodeModule = { toDataURL: (text: string, opts?: Record<string, unknown>) => Promise<string> };
 
   let { 
     media, 
@@ -678,6 +696,7 @@
     showMenu = false;
     isGeneratingQr = true;
     try {
+      const QRCode = await import('qrcode') as unknown as QRCodeModule;
       qrDataUrl = await QRCode.toDataURL(link, {
         width: 320,
         margin: 2,

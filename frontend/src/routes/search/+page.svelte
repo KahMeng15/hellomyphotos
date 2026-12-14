@@ -3,7 +3,14 @@
   import Lightbox from '$lib/components/Lightbox.svelte';
   import { getThumbnailUrl, getStreamUrl, API_BASE, type MediaFile } from '$lib/api/media';
   import type { PageData } from './$types';
-  import { ArrowDownUp, LayoutGrid, List, Check, Film, Image as ImageIcon, Download, Loader2 } from '@lucide/svelte';
+  import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import List from '@lucide/svelte/icons/list';
+import Check from '@lucide/svelte/icons/check';
+import Film from '@lucide/svelte/icons/film';
+import ImageIcon from '@lucide/svelte/icons/image';
+import Download from '@lucide/svelte/icons/download';
+import Loader2 from '@lucide/svelte/icons/loader-2';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { getSortDate, getRawDate } from '$lib/utils/date';
   import { currentUser } from '$lib/stores/auth';

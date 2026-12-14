@@ -3,7 +3,18 @@
   import { API_BASE, fetchFolderContent } from '$lib/api/media';
   import { getAuthUser } from '$lib/api/auth';
   import Modal from '$lib/components/Modal.svelte';
-  import { ChevronLeft, UserPlus, Edit2, Trash2, Shield, Folder, Check, Plus, Minus, ChevronRight, Lock, Unlock } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import UserPlus from '@lucide/svelte/icons/user-plus';
+import Edit2 from '@lucide/svelte/icons/edit-2';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Shield from '@lucide/svelte/icons/shield';
+import Folder from '@lucide/svelte/icons/folder';
+import Check from '@lucide/svelte/icons/check';
+import Plus from '@lucide/svelte/icons/plus';
+import Minus from '@lucide/svelte/icons/minus';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
+import Lock from '@lucide/svelte/icons/lock';
+import Unlock from '@lucide/svelte/icons/unlock';
 
   let users: any[] = $state([]);
   let currentUser: any = $state(null);

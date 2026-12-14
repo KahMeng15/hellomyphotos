@@ -1,9 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { 
-    ChevronLeft, Mail, Clock, Folder, Image, User, Check, Trash2, 
-    Search, X, ExternalLink, RefreshCw, AlertCircle, Send
-  } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Mail from '@lucide/svelte/icons/mail';
+import Clock from '@lucide/svelte/icons/clock';
+import Folder from '@lucide/svelte/icons/folder';
+import Image from '@lucide/svelte/icons/image';
+import User from '@lucide/svelte/icons/user';
+import Check from '@lucide/svelte/icons/check';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import Search from '@lucide/svelte/icons/search';
+import X from '@lucide/svelte/icons/x';
+import ExternalLink from '@lucide/svelte/icons/external-link';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+import AlertCircle from '@lucide/svelte/icons/alert-circle';
+import Send from '@lucide/svelte/icons/send';
   import { 
     getAdminAccessRequests, deleteAdminAccessRequest, respondAccessRequest,
     type AccessRequest 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Modal from '$lib/components/Modal.svelte';
-  import { Keyboard } from '@lucide/svelte';
+  import Keyboard from '@lucide/svelte/icons/keyboard';
 
   let {
     show = $bindable(false)

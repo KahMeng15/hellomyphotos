@@ -1,7 +1,20 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { API_BASE } from '$lib/api/media';
-  import { ChevronLeft, Settings, Cpu, HardDrive, ShieldCheck, Save, Clock, Eye, Cloud, Trash2, CheckCircle, AlertTriangle, Minimize2, Check } from '@lucide/svelte';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import Settings from '@lucide/svelte/icons/settings';
+import Cpu from '@lucide/svelte/icons/cpu';
+import HardDrive from '@lucide/svelte/icons/hard-drive';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
+import Save from '@lucide/svelte/icons/save';
+import Clock from '@lucide/svelte/icons/clock';
+import Eye from '@lucide/svelte/icons/eye';
+import Cloud from '@lucide/svelte/icons/cloud';
+import Trash2 from '@lucide/svelte/icons/trash-2';
+import CheckCircle from '@lucide/svelte/icons/check-circle';
+import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+import Minimize2 from '@lucide/svelte/icons/minimize-2';
+import Check from '@lucide/svelte/icons/check';
   import { toast } from '$lib/stores/toast';
   import { listGoogleAccounts, disconnectGoogleAccount, getGoogleAuthUrl, getCaesiumSettings, updateCaesiumDefaultSettings, type GoogleAccount, type CaesiumConfig } from '$lib/api/gdrive';
   import { page } from '$app/state';

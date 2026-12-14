@@ -1,7 +1,10 @@
 <script lang="ts">
   import BlurhashImage from '$lib/components/BlurhashImage.svelte';
   import { getThumbnailUrl, renamePerson } from '$lib/api/media';
-  import { ArrowDownUp, LayoutGrid, User, MoreVertical } from '@lucide/svelte';
+  import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
+import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+import User from '@lucide/svelte/icons/user';
+import MoreVertical from '@lucide/svelte/icons/more-vertical';
   import type { PageData } from './$types';
   
   import { API_BASE } from '$lib/api/media';

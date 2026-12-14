@@ -3,7 +3,14 @@
   import { currentUser, loadAuthUser } from '$lib/stores/auth';
   import { toast } from '$lib/stores/toast';
   import { API_BASE } from '$lib/api/media';
-  import { User, Mail, Shield, Lock, Save, KeyRound, Server, Keyboard } from '@lucide/svelte';
+  import User from '@lucide/svelte/icons/user';
+import Mail from '@lucide/svelte/icons/mail';
+import Shield from '@lucide/svelte/icons/shield';
+import Lock from '@lucide/svelte/icons/lock';
+import Save from '@lucide/svelte/icons/save';
+import KeyRound from '@lucide/svelte/icons/key-round';
+import Server from '@lucide/svelte/icons/server';
+import Keyboard from '@lucide/svelte/icons/keyboard';
   import { shortcutsModalOpen } from '$lib/stores/shortcuts';
 
   let name = $state('');
