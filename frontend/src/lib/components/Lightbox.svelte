@@ -1614,6 +1614,9 @@ import Heart from '@lucide/svelte/icons/heart';
     justify-content: center;
     align-items: center;
     cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
     z-index: 1005;
     transition: opacity 0.4s ease, background 0.2s ease;
   }
