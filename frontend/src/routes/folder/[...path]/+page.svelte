@@ -72,6 +72,11 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   let { data }: { data: PageData } = $props();
 
   let isStagedFolder = $derived(Boolean((data as any).isStagedFolder || data.files?.some((f: any) => f.is_staged)));
+
+  // Local reactive copy of the load result: props from +page.ts are not deeply
+  // reactive in runes mode, so mutating data.files has no effect on the UI.
+  let files = $state<MediaFile[]>(data.files ?? []);
+  $effect(() => { files = data.files; });
   let stagingNotice = $derived((data as any).stagingNotice || (isStagedFolder ? {
     enabled: true,
     title: 'Realtime Photo Sync in Progress',
@@ -1215,7 +1220,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   }
 
   let displayedDirectories = $derived(isSearching ? searchDirectories : data.directories);
-  let displayedFiles = $derived(isSearching ? searchFiles : data.files);
+  let displayedFiles = $derived(isSearching ? searchFiles : files);
 
   let isFolderOnly = $derived(displayedFiles.length === 0 && displayedDirectories.length > 0);
 
@@ -1310,9 +1315,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   }));
 
   function handleFavoriteUpdated(updatedId: string, isFav: boolean) {
-    if (data.files) {
-      data.files = data.files.map((f: any) => f.id === updatedId ? { ...f, is_favorite: isFav } : f);
-    }
+    files = files.map((f: any) => f.id === updatedId ? { ...f, is_favorite: isFav } : f);
   }
 
   async function handleToggleThumbnailFavorite(file: any) {
@@ -1331,19 +1334,17 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   }
 
   function handleHeroUpdated(updatedHeroId: string, isVisible?: boolean) {
-    if (data.files) {
-      if (typeof isVisible === 'boolean') {
-        data.files = data.files.map((f: any) => f.id === updatedHeroId ? { ...f, is_hero: isVisible } : f);
-      } else {
-        const target = data.files.find((f: any) => f.id === updatedHeroId);
-        if (target && target.burst_group_id) {
-          data.files = data.files.map((f: any) => {
-            if (f.burst_group_id === target.burst_group_id) {
-              return { ...f, is_hero: f.id === updatedHeroId };
-            }
-            return f;
-          });
-        }
+    if (typeof isVisible === 'boolean') {
+      files = files.map((f: any) => f.id === updatedHeroId ? { ...f, is_hero: isVisible } : f);
+    } else {
+      const target = files.find((f: any) => f.id === updatedHeroId);
+      if (target && target.burst_group_id) {
+        files = files.map((f: any) => {
+          if (f.burst_group_id === target.burst_group_id) {
+            return { ...f, is_hero: f.id === updatedHeroId };
+          }
+          return f;
+        });
       }
     }
   }
@@ -1476,14 +1477,14 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 
   let fallbackCoverId = $derived(
     localCoverOverride ||
-    data.folderCoverId || 
-    (data.files.length > 0 ? data.files[0].id : null) || 
+    data.folderCoverId ||
+    (files.length > 0 ? files[0].id : null) ||
     (data.directories.find(d => d.cover_id)?.cover_id || null)
   );
 
   let effectiveCoverBoundingBox = $derived.by(() => {
     if (fallbackCoverId === data.folderCoverId) return data.folderCoverBoundingBox;
-    const file = data.files.find(f => f.id === fallbackCoverId);
+    const file = files.find(f => f.id === fallbackCoverId);
     if (file) return file.bounding_box || null;
     const dir = data.directories.find(d => d.cover_id === fallbackCoverId);
     if (dir) return dir.cover_bounding_box;
@@ -1492,7 +1493,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 
   let effectiveCoverImgWidth = $derived.by(() => {
     if (fallbackCoverId === data.folderCoverId) return data.folderCoverImgWidth;
-    const file = data.files.find(f => f.id === fallbackCoverId);
+    const file = files.find(f => f.id === fallbackCoverId);
     if (file) {
       return file.img_width || file.exif_json?.width || file.exif_json?.ImageWidth || file.exif_json?.ExifImageWidth || null;
     }
@@ -1503,7 +1504,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 
   let effectiveCoverImgHeight = $derived.by(() => {
     if (fallbackCoverId === data.folderCoverId) return data.folderCoverImgHeight;
-    const file = data.files.find(f => f.id === fallbackCoverId);
+    const file = files.find(f => f.id === fallbackCoverId);
     if (file) {
       return file.img_height || file.exif_json?.height || file.exif_json?.ImageHeight || file.exif_json?.ExifImageHeight || null;
     }

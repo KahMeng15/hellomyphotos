@@ -62,7 +62,12 @@ import LayoutGrid from '@lucide/svelte/icons/layout-grid';
     return undefined;
   }
 
-  let sortedFiles = $derived([...data.files].sort((a, b) => {
+  let selectedMediaIndex: number | null = $state(null);
+  // Local reactive copy of the load result: mutating data.files is not reactive in runes mode.
+  let files = $state<any[]>(data.files ?? []);
+  $effect(() => { files = data.files; });
+
+  let sortedFiles = $derived([...files].sort((a, b) => {
     if (sortMode === 'newest') return getSortDate(b) - getSortDate(a);
     if (sortMode === 'oldest') return getSortDate(a) - getSortDate(b);
     if (sortMode === 'a-z') return a.file_name.localeCompare(b.file_name);
@@ -290,16 +295,12 @@ import LayoutGrid from '@lucide/svelte/icons/layout-grid';
     }
   }
 
-  let selectedMediaIndex: number | null = $state(null);
-
-  function handleFavoriteUpdated(id: string, isFavorite: boolean) {
-    if (data.files) {
-      data.files = data.files.map(f => f.id === id ? { ...f, is_favorite: isFavorite } : f);
-    }
-  }
-
   function openLightbox(index: number) {
     selectedMediaIndex = index;
+  }
+
+  function handleFavoriteUpdated(id: string, isFavorite: boolean) {
+    files = files.map(f => f.id === id ? { ...f, is_favorite: isFavorite } : f);
   }
 
   function closeLightbox() {

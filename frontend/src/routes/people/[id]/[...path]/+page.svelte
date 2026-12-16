@@ -60,6 +60,9 @@ import Heart from '@lucide/svelte/icons/heart';
   let { data }: { data: PageData } = $props();
 
   let selectedMediaIndex: number | null = $state(null);
+  // Local reactive copy of the load result: mutating data.files is not reactive in runes mode.
+  let files = $state<any[]>(data.files ?? []);
+  $effect(() => { files = data.files; });
   let isEditingName = $state(false);
   let personName = $state(data.personName || '');
   let editNameValue = $state(data.personName || '');
@@ -305,8 +308,8 @@ import Heart from '@lucide/svelte/icons/heart';
 
     // Instant local filter first
     const qLower = trimmed.toLowerCase();
-    searchFiles = (data.files || []).filter((f: MediaFile) => 
-      f.file_name.toLowerCase().includes(qLower) || 
+    searchFiles = files.filter((f: MediaFile) =>
+      f.file_name.toLowerCase().includes(qLower) ||
       (f.folder_path && f.folder_path.toLowerCase().includes(qLower))
     );
 
@@ -331,8 +334,8 @@ import Heart from '@lucide/svelte/icons/heart';
       return;
     }
     const qLower = searchQuery.trim().toLowerCase();
-    searchFiles = (data.files || []).filter((f: MediaFile) => 
-      f.file_name.toLowerCase().includes(qLower) || 
+    searchFiles = files.filter((f: MediaFile) =>
+      f.file_name.toLowerCase().includes(qLower) ||
       (f.folder_path && f.folder_path.toLowerCase().includes(qLower))
     );
     isSearching = true;
@@ -690,7 +693,7 @@ import Heart from '@lucide/svelte/icons/heart';
     }
   }
 
-  let displayedFiles = $derived(isSearching ? searchFiles : (data.files || []));
+  let displayedFiles = $derived(isSearching ? searchFiles : files);
 
   let sortedFiles = $derived([...displayedFiles].sort((a, b) => {
     if (sortMode === 'newest') return getSortDate(b) - getSortDate(a);
@@ -735,7 +738,7 @@ import Heart from '@lucide/svelte/icons/heart';
     }
   }
 
-  let fallbackCoverId = $derived(localCoverOverride || data.coverMediaId || (data.files.length > 0 ? data.files[0].id : null));
+  let fallbackCoverId = $derived(localCoverOverride || data.coverMediaId || (files.length > 0 ? files[0].id : null));
   let effectiveCoverBoundingBox = $derived(localCoverOverride ? localCoverBoundingBox : data.coverBoundingBox);
   let effectiveCoverImgWidth = $derived(localCoverOverride ? localCoverImgWidth : data.coverImgWidth);
   let effectiveCoverImgHeight = $derived(localCoverOverride ? localCoverImgHeight : data.coverImgHeight);
@@ -804,9 +807,7 @@ import Heart from '@lucide/svelte/icons/heart';
   }
 
   function handleFavoriteUpdated(id: string, isFavorite: boolean) {
-    if (data.files) {
-      data.files = data.files.map((f: any) => f.id === id ? { ...f, is_favorite: isFavorite } : f);
-    }
+    files = files.map((f: any) => f.id === id ? { ...f, is_favorite: isFavorite } : f);
   }
 
   function openLightbox(index: number) {
