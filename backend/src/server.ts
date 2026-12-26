@@ -5,6 +5,7 @@ import './queue';
 // Ensure cron starts
 import './cron/periodicScanner';
 import './cron/analyticsCron';
+import './cron/backupCron';
 
 import fs from 'fs';
 import path from 'path';

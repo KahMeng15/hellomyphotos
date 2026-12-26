@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { API_BASE } from '$lib/api/media';
+  import { appPath } from '$lib/appBase';
   import ExpandableList from '$lib/components/ExpandableList.svelte';
   import KpiCard from '$lib/components/KpiCard.svelte';
   import HoverThumb from '$lib/components/HoverThumb.svelte';
@@ -171,7 +172,7 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   }
   function folderHref(fp: string) {
     const e = encodePath(fp);
-    return e ? `/folder/${e}` : '/folder';
+    return e ? appPath(`/folder/${e}`) : appPath('/folder');
   }
   function fileHref(fp: string, fn: string) {
     return `${folderHref(fp)}/${encodeURIComponent(fn)}`;
@@ -283,7 +284,7 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 <div class="admin-container">
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a href={fromFolder !== null ? folderHref(fromFolder) : "/admin/analytics"} title={fromFolder !== null ? "Back to Folder" : "Back to Global Analytics"} style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;">
+      <a href={fromFolder !== null ? folderHref(fromFolder) : appPath("/admin/analytics")} title={fromFolder !== null ? "Back to Folder" : "Back to Global Analytics"} style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;">
         <ChevronLeft size={28} strokeWidth={2.5} />
       </a>
       <div>

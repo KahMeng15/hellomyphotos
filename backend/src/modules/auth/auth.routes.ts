@@ -8,18 +8,15 @@ import { requireAuth, JWT_SECRET } from '../../utils/auth';
 import { getClientIp } from '../../utils/getIp';
 import { AnalyticsService } from '../analytics/analytics.service';
 
-const APP_DOMAIN = process.env.APP_DOMAIN || '';
-let cookieDomain: string | undefined = undefined;
-if (APP_DOMAIN) {
-  try {
-    const hn = new URL(APP_DOMAIN).hostname;
-    if (hn !== 'localhost' && hn !== '127.0.0.1') {
-      cookieDomain = hn;
-    }
-  } catch (e) {
-    // Ignore invalid URL
+import { getAppUrl } from '../../utils/appUrl';
+
+const cookieDomain = (() => {
+  const info = getAppUrl();
+  if (info.hostname !== 'localhost' && info.hostname !== '127.0.0.1') {
+    return info.hostname;
   }
-}
+  return undefined;
+})();
 
 export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/login', async (request: FastifyRequest, reply: FastifyReply) => {

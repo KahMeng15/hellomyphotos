@@ -1,3 +1,4 @@
+import { getAppUrl } from '../../utils/appUrl';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fs from 'fs';
 import path from 'path';
@@ -694,7 +695,7 @@ export async function stagingRoutes(fastify: FastifyInstance) {
       [folderPath, legacyPath]
     );
 
-    const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');
+    const appDomain = getAppUrl().url;
     const shares = sharesRes.rows.map(s => ({
       id: s.id,
       folderPath: s.folder_path,

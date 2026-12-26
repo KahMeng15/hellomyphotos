@@ -1,4 +1,5 @@
 import { google } from 'googleapis';
+import { getAppUrl } from '../../utils/appUrl';
 import fs from 'fs';
 import path from 'path';
 import { query } from '../../config/db';
@@ -38,8 +39,7 @@ export interface FolderGDriveSyncRecord {
 
 export class GDriveService {
   private static getRedirectUri(): string {
-    const appDomain = (process.env.PUBLIC_APP_DOMAIN || process.env.APP_DOMAIN || 'http://localhost:8000').replace(/\/+$/, '');
-    return `${appDomain}/api/admin/gdrive/callback`;
+    return `${getAppUrl().url}/api/admin/gdrive/callback`;
   }
 
   static getOAuth2Client(tokens?: { access_token?: string; refresh_token?: string }) {

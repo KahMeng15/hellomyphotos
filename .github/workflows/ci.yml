@@ -109,7 +109,7 @@ jobs:
         working-directory: frontend
     env:
       VITE_API_URL: http://localhost:3000
-      PUBLIC_APP_DOMAIN: http://localhost:8000
+      PUBLIC_APP_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

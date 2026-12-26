@@ -15,6 +15,7 @@ import Minus from '@lucide/svelte/icons/minus';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Lock from '@lucide/svelte/icons/lock';
 import Unlock from '@lucide/svelte/icons/unlock';
+import { base } from '$lib/appBase';
 
   let users: any[] = $state([]);
   let currentUser: any = $state(null);
@@ -265,7 +266,7 @@ import Unlock from '@lucide/svelte/icons/unlock';
 <div class="admin-container">
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a href="/admin" title="Back to Admin Dashboard" style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}>
+      <a href="{base}/admin" title="Back to Admin Dashboard" style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}>
         <ChevronLeft size={28} strokeWidth={2.5} />
       </a>
       <div>

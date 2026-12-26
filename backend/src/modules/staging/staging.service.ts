@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { getAppUrl } from '../../utils/appUrl';
 import { pipeline } from 'stream/promises';
 import { query } from '../../config/db';
 import { redis, deleteKeysByPattern } from '../../config/redis';
@@ -861,7 +862,7 @@ export class StagingService {
       }
     });
 
-    const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');
+    const appDomain = getAppUrl().url;
     const shareUrl = appDomain ? `${appDomain}/share/${shareToken}` : `/share/${shareToken}`;
 
     return {
@@ -1058,7 +1059,7 @@ export class StagingService {
     }
 
     // 3. Query shared_folders in DB for active share tokens
-    const appDomain = (process.env.APP_DOMAIN || '').replace(/\/+$/, '');
+    const appDomain = getAppUrl().url;
     const sharesRes = await query(`
       SELECT id, folder_path, share_token, is_active, expires_at, allow_download_images, allow_download_folder, watermark_enabled, only_favorites, created_at
       FROM shared_folders

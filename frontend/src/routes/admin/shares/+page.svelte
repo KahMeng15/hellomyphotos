@@ -29,6 +29,7 @@ import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import Tag from '@lucide/svelte/icons/tag';
+import { base } from '$lib/appBase';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import Modal from '$lib/components/Modal.svelte';
   import { 
@@ -36,7 +37,7 @@ import Tag from '@lucide/svelte/icons/tag';
     deleteAdminShare, getAdminAccessRequests, createShare, createPersonShare,
     getWatermarkTemplatesForShare, type WatermarkTemplateOption
   } from '$lib/api/shares';
-  import { formatShareDate, getNearestExpiryDuration, isShareExpired } from '$lib/utils/shareUtils';
+  import { formatShareDate, getNearestExpiryDuration, isShareExpired , buildShareUrl} from '$lib/utils/shareUtils';
   import { toast } from '$lib/stores/toast';
 
   let shares: any[] = $state([]);
@@ -155,8 +156,7 @@ import Tag from '@lucide/svelte/icons/tag';
   }
 
   async function copyLink(token: string) {
-    const domain = (import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin;
-    const url = `${domain}/share/${token}`;
+    const url = buildShareUrl(token);
     const success = await copyToClipboard(url);
     if (success) {
       copiedToken = token;
@@ -465,7 +465,7 @@ import Tag from '@lucide/svelte/icons/tag';
   <!-- Top Header -->
   <div class="header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px;">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a href="/admin" class="icon-btn" style="text-decoration: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; color: white;" title="Back to Admin Dashboard">
+      <a href="{base}/admin" class="icon-btn" style="text-decoration: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; color: white;" title="Back to Admin Dashboard">
         <ChevronLeft size={24} />
       </a>
       <div>
@@ -487,7 +487,7 @@ import Tag from '@lucide/svelte/icons/tag';
     <!-- Header Actions: Lockdown toggle & Requests button -->
     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
       <a 
-        href="/admin/shares/requests" 
+        href="{base}/admin/shares/requests" 
         class="btn" 
         style="background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border); color: white; text-decoration: none; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; padding: 8px 14px;">
         <Mail size={16} color="#fbbf24" />
@@ -544,7 +544,7 @@ import Tag from '@lucide/svelte/icons/tag';
     <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 16px; border-radius: 8px; margin-bottom: 20px;">
       <p style="color: #34d399; margin: 0 0 8px 0; font-weight: 500;">Share link created successfully!</p>
       <div style="display: flex; gap: 8px;">
-        <input type="text" readonly value="{(import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin}/share/{newlyCreatedToken}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 6px; font-family: monospace; font-size: 0.85rem;" />
+        <input type="text" readonly value="{buildShareUrl(newlyCreatedToken)}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 6px; font-family: monospace; font-size: 0.85rem;" />
         <button class="icon-btn" style="display: flex; align-items: center; justify-content: center; width: 42px; background: rgba(255,255,255,0.08);" onclick={() => copyLink(newlyCreatedToken!)}>
           {#if copiedToken === newlyCreatedToken}
             <Check size={18} color="#10b981" />
@@ -847,7 +847,7 @@ import Tag from '@lucide/svelte/icons/tag';
                 {#if share.folder_path}
                   <span style="display: flex; align-items: center; gap: 6px; color: #93c5fd; font-weight: 500; font-size: 0.95rem;">
                     <Folder size={16} color="#60a5fa" />
-                    <a href="/folder/{share.folder_path}" target="_blank" style="color: inherit; text-decoration: none; font-family: monospace;">
+                    <a href="{base}/folder/{share.folder_path}" target="_blank" style="color: inherit; text-decoration: none; font-family: monospace;">
                       {share.folder_path || 'Root Folder'}
                     </a>
                   </span>

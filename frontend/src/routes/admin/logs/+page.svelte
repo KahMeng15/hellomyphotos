@@ -12,6 +12,7 @@ import Search from '@lucide/svelte/icons/search';
 import X from '@lucide/svelte/icons/x';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import Clock from '@lucide/svelte/icons/clock';
+import { base } from '$lib/appBase';
 
   let logs = $state<string[]>([]);
   let archives = $state<string[]>([]);
@@ -145,7 +146,7 @@ import Clock from '@lucide/svelte/icons/clock';
   <div class="header">
     <div class="header-title-group">
       <a
-        href="/admin"
+        href="{base}/admin"
         title="Back to Admin Dashboard"
         class="back-btn"
       >

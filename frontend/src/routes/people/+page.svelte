@@ -1,5 +1,6 @@
 <script lang="ts">
   import BlurhashImage from '$lib/components/BlurhashImage.svelte';
+import { appPath } from '$lib/appBase';
   import { getThumbnailUrl, renamePerson } from '$lib/api/media';
   import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -306,7 +307,7 @@ import { updatePreferences } from '$lib/api/auth';
     <a 
       class="dir-card" 
       style="animation-delay: {i * 40}ms;" 
-      href={`/people/${face.person_id}`}
+      href={appPath(`/people/${face.person_id}`)}
       onclick={(e) => { 
         if ((e.target as HTMLElement).closest('button, input')) {
           e.preventDefault();

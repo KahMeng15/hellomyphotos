@@ -1,4 +1,5 @@
 <script lang="ts">
+import { base } from '$lib/appBase';
   import { goto } from '$app/navigation';
   import { login } from '$lib/api/auth';
   import { currentUser } from '$lib/stores/auth';
@@ -62,7 +63,7 @@
       const res = await login(email, password, token);
       currentUser.set(res.user);
       try { localStorage.setItem('sidebarOpen', 'true'); } catch {}
-      goto('/folder');
+      goto(`${base}/folder`);
     } catch (err: any) {
       error = err.message || 'Invalid credentials';
       // @ts-ignore
@@ -132,7 +133,7 @@
 
         <div bind:this={widgetContainer} style="margin-top: 1.5rem; display: flex; justify-content: center;"></div>
 
-        <a href="/" class="back-btn">
+        <a href="{base}" class="back-btn">
           Back to Homepage
         </a>
       </form>

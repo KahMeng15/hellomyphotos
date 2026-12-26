@@ -17,7 +17,7 @@ services:
         condition: service_healthy
     mem_limit: 1g
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 > /dev/null || exit 1"]
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:5173/').then(()=>process.exit(0)).catch(()=>process.exit(1))\""]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -45,6 +45,7 @@ services:
       - ./volumes/cache_rw:/app/cache:rw
       - ./volumes/staging_rw:/app/staging:rw
       - ./volumes/geoip:/app/geoip:rw
+      - ./volumes/backups:/app/backups:rw
     group_add:
       - video
     healthcheck:
@@ -89,32 +90,12 @@ services:
       - ./volumes/pg_data:/var/lib/postgresql/data
       - ./volumes/pg_init:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}"]
       interval: 10s
       timeout: 5s
+
+
       retries: 5
-
-  db-backup:
-    restart: unless-stopped
-    image: prodrigestivill/postgres-backup-local:16-alpine
-    depends_on:
-      postgres:
-        condition: service_healthy
-    volumes:
-      - ./volumes/backups:/backups
-    env_file: .env
-    environment:
-      - POSTGRES_HOST=postgres
-      - POSTGRES_DB=${POSTGRES_DB:-hellomyphotos}
-      - POSTGRES_USER=${POSTGRES_USER:-hellomyphotos}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - SCHEDULE=@daily
-      - BACKUP_ON_START=TRUE
-      - BACKUP_KEEP_DAYS=30
-      - BACKUP_KEEP_WEEKS=0
-      - BACKUP_KEEP_MONTHS=0
-      - BACKUP_SUFFIX=.sql.gz
-
   redis:
     restart: unless-stopped
     image: redis:7-alpine

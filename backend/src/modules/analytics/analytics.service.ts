@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { getAppUrl } from '../../utils/appUrl';
 import { redis, scanKeys } from '../../config/redis';
 import { query } from '../../config/db';
 import { parseUserAgent } from '../../utils/userAgent';
@@ -55,9 +56,7 @@ export class AnalyticsService {
       const ua = parseUserAgent(record.userAgent);
       const ip = record.ip || 'unknown';
 
-      const selfHost = (() => {
-        try { return new URL(process.env.APP_DOMAIN || '').hostname; } catch { return ''; }
-      })();
+      const selfHost = getAppUrl().hostname;
       const resolvedReferrer = resolveVisitReferrer(record.referrer, record.path, selfHost);
       const effectiveReferrer = resolvedReferrer !== null ? resolvedReferrer : (record.referrer || null);
 
@@ -123,22 +122,42 @@ export class AnalyticsService {
             const avgBytes = Math.floor(bytes / count);
             const batchSize = 200;
             for (let i = 0; i < count; i += batchSize) {
-              const currentBatch = Math.min(batchSize, count - i);
-              const placeholders: string[] = [];
-              const params: any[] = [];
-              for (let j = 0; j < currentBatch; j++) {
-                const base = j * 5;
-                params.push(mediaId, shareToken, actionType, avgBytes, 'batch');
-                placeholders.push(`($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`);
-              }
+            const currentBatch = Math.min(batchSize, count - i);
+            const placeholders: string[] = [];
+            const params: any[] = [];
+            for (let j = 0; j < currentBatch; j++) {
+              const base = j * 5;
+              params.push(mediaId, shareToken, actionType, avgBytes, 'batch');
+              placeholders.push(`($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`);
+            }
+            try {
               await query(
                 `INSERT INTO media_analytics (media_id, share_token, action_type, bytes_served, ip_hash) VALUES ${placeholders.join(', ')}`,
                 params
               );
+            } catch (err: any) {
+              // A media row can disappear (rescan/delete) between the visit being
+              // counted and the flush. Retry row-by-row so one stale media_id
+              // (FK violation, 23503) doesn't drop the whole batch forever —
+              // the Redis key is only deleted below when every row succeeded.
+              if (err?.code !== '23503') throw err;
+              for (let j = 0; j < currentBatch; j++) {
+                const base = j * 5;
+                try {
+                  await query(
+                    `INSERT INTO media_analytics (media_id, share_token, action_type, bytes_served, ip_hash) VALUES ($1, $2, $3, $4, $5)`,
+                    params.slice(base, base + 5)
+                  );
+                } catch (rowErr: any) {
+                  if (rowErr?.code !== '23503') throw rowErr;
+                  // Drop the row for the deleted media; keep the rest.
+                }
+              }
             }
-            // Delete from Redis once flushed
-            await redis.del(key);
           }
+          // Delete from Redis once flushed
+          await redis.del(key);
+        }
         }
       }
 

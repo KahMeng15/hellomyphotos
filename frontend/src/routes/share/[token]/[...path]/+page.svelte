@@ -46,6 +46,7 @@ import Lock from '@lucide/svelte/icons/lock';
 import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import LogOut from '@lucide/svelte/icons/log-out';
+import { base, appPath } from '$lib/appBase';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { API_BASE } from '$lib/api/media';
   import { tracker } from '$lib/utils/analyticsTracker';
@@ -339,7 +340,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
       } catch (err) {
         console.error('Failed to exit share:', err);
       }
-      window.location.href = `/share/${shareToken}`;
+      window.location.href = appPath(`/share/${shareToken}`);
       window.location.reload();
     }
   }
@@ -620,13 +621,13 @@ import LogOut from '@lucide/svelte/icons/log-out';
 
   function getShareDirHref(dir: any) {
     if (dir.path_from_share !== undefined) {
-      return dir.path_from_share ? `/share/${page.params.token}/${encodePath(dir.path_from_share)}` : `/share/${page.params.token}`;
+      return dir.path_from_share ? appPath(`/share/${page.params.token}/${encodePath(dir.path_from_share)}`) : appPath(`/share/${page.params.token}`);
     }
     const current = data.folderPath ? `${data.folderPath}/${dir.name}` : dir.name;
     const rel = (data.baseFolderPath && current.startsWith(data.baseFolderPath + '/')) 
       ? current.slice(data.baseFolderPath.length + 1) 
       : (current === data.baseFolderPath ? '' : current);
-    return rel ? `/share/${page.params.token}/${encodePath(rel)}` : `/share/${page.params.token}`;
+    return rel ? appPath(`/share/${page.params.token}/${encodePath(rel)}`) : appPath(`/share/${page.params.token}`);
   }
   
   let selectedMediaIndex: number | null = $state(null);
@@ -658,7 +659,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
 
   function folderUrl() {
     const fp = data.folderPath || '';
-    const base = `/share/${page.params.token}`;
+    const base = appPath(`/share/${page.params.token}`);
     if (!fp) return base;
     const basePath = data.baseFolderPath || '';
     // The backend expects the sub-path relative to the share's base folder, so strip
@@ -858,7 +859,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
     const parts = data.folderPath.split('/').filter(Boolean);
     parts.pop();
     const parent = parts.join('/');
-    window.location.href = parent ? `/share/${data.token}/${encodePath(parent)}` : `/share/${data.token}`;
+    window.location.href = parent ? appPath(`/share/${data.token}/${encodePath(parent)}`) : appPath(`/share/${data.token}`);
   }
 
   function handleShareKeydown(e: KeyboardEvent) {
@@ -1092,7 +1093,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
     }
     
     if (data.share && data.share.folder_path) {
-      let ogPath = `/api/shares/${data.token}/og`;
+      let ogPath = `${base}/api/shares/${data.token}/og`;
       if (data.folderPath && data.folderPath !== data.baseFolderPath) {
         let diff = data.folderPath.substring(data.baseFolderPath.length);
         if (diff.startsWith('/')) diff = diff.substring(1);
@@ -1324,7 +1325,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
   <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; min-height: 100vh; padding: 2rem;">
     <h2 style="font-size: 2.5rem; margin-bottom: 16px; color: #fff;">Invalid or expired link</h2>
     <p style="color: #94a3b8; font-size: 1.125rem; margin-bottom: 32px; max-width: 500px;">The folder you are looking for does not exist, has expired, or the link is incorrect.</p>
-    <a href="/" class="btn" style="text-decoration: none; font-size: 1.125rem; padding: 12px 24px; display: inline-block;">
+    <a href="{base}" class="btn" style="text-decoration: none; font-size: 1.125rem; padding: 12px 24px; display: inline-block;">
       Return to Homepage
     </a>
   </div>
@@ -1334,7 +1335,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
     {@const parts = data.folderPath.split('/')}
     {@const parentPath = parts.slice(0, -1).join('/')}
     {@const isParentBase = parentPath === data.baseFolderPath}
-    {@const targetUrl = isParentBase ? `/share/${page.params.token}` : `/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`}
+    {@const targetUrl = isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`)}
     <a href={targetUrl} 
        style="position: absolute; top: 24px; left: 24px; z-index: 20; color: rgba(255,255,255,0.4); text-decoration: none; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; transition: color 0.2s, transform 0.2s;"
        onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }}
@@ -1371,9 +1372,9 @@ import LogOut from '@lucide/svelte/icons/log-out';
                   {@const currentPath = data.folderPath.split('/').slice(0, index + 1).join('/')}
                   {#if index > 0}<span class="separator"> &gt; </span>{/if}
                   {#if currentPath === data.baseFolderPath}
-                    <a href="/share/{page.params.token}">{part}</a>
+                    <a href="{base}/share/{page.params.token}">{part}</a>
                   {:else if currentPath.startsWith(data.baseFolderPath + '/')}
-                    <a href="/share/{page.params.token}/{currentPath.substring(data.baseFolderPath.length + 1)}">{part}</a>
+                    <a href="{base}/share/{page.params.token}/{currentPath.substring(data.baseFolderPath.length + 1)}">{part}</a>
                   {:else}
                     <span class="breadcrumb unclickable" style="color: #888; cursor: default;">{part}</span>
                   {/if}
@@ -1396,7 +1397,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
           {@const parts = data.folderPath.split('/')}
           {@const parentPath = parts.slice(0, -1).join('/')}
           {@const isParentBase = parentPath === data.baseFolderPath}
-          {@const targetUrl = isParentBase ? `/share/${page.params.token}` : `/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`}
+          {@const targetUrl = isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`)}
           <a href={targetUrl} 
              class="icon-btn mobile-only-back" 
              style="opacity: {scrollProgress === 1 ? 1 : 0}; width: {scrollProgress === 1 ? '30px' : '0'}; padding: {scrollProgress === 1 ? '4px' : '0'}; margin-right: {scrollProgress === 1 ? '0' : '-8px'}; overflow: hidden; transition: width 0.2s, opacity 0.2s, margin 0.2s, padding 0.2s; pointer-events: {scrollProgress === 1 ? 'auto' : 'none'}; display: flex; align-items: center; justify-content: center; box-sizing: border-box;" 
@@ -1513,7 +1514,7 @@ import LogOut from '@lucide/svelte/icons/log-out';
 
         {#if (data.share as any)?.has_password || (data.share as any)?.password_hash}
           <a
-            href="/api/shares/{data.token || (data.share as any)?.share_token}/exit"
+            href={`${base}/api/shares/{data.token || (data.share as any)?.share_token}/exit`}
             data-sveltekit-reload
             class="icon-btn"
             title="Lock & Exit Album"

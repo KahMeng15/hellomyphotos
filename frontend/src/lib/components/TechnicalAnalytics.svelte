@@ -1,6 +1,7 @@
 <script lang="ts">
   import ExpandableList from '$lib/components/ExpandableList.svelte';
   import HoverThumb from '$lib/components/HoverThumb.svelte';
+  import { appPath } from '$lib/appBase';
   import Gauge from '@lucide/svelte/icons/gauge';
 import Clock from '@lucide/svelte/icons/clock';
 import Eye from '@lucide/svelte/icons/eye';
@@ -102,11 +103,11 @@ import Zap from '@lucide/svelte/icons/zap';
   );
 
   function folderHref(path: string): string {
-    return path ? `/folder/${path}` : '/';
+    return appPath(path ? `/folder/${path}` : '/');
   }
 
   function fileHref(folder: string, name: string): string {
-    return folder ? `/folder/${folder}?file=${encodeURIComponent(name)}` : `/?file=${encodeURIComponent(name)}`;
+    return appPath(folder ? `/folder/${folder}?file=${encodeURIComponent(name)}` : `/?file=${encodeURIComponent(name)}`);
   }
 </script>
 

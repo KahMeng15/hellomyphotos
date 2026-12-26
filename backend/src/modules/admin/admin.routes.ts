@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { getAppUrl } from '../../utils/appUrl';
 import { requireAuth } from '../../utils/auth';
 import { FastifyInstance } from 'fastify';
 import { redis, deleteKeysByPattern } from '../../config/redis';
@@ -868,7 +869,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
 
       // Normalize referrers into source buckets (Direct, domain, ...) and drop spam
       const selfHost = (() => {
-        try { return new URL(process.env.APP_DOMAIN || '').hostname; } catch { return ''; }
+        return getAppUrl().hostname;
       })();
       const refMap = new Map<string, number>();
       for (const r of rawReferrers.rows) {
@@ -1190,7 +1191,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
       const downloadShare = (p: (v: any) => string) => (shareOnly ? (shareToken ? ` AND a.share_token = ${p(shareToken)}` : ` AND a.share_token IS NOT NULL`) : '');
 
       const selfHost = (() => {
-        try { return new URL(process.env.APP_DOMAIN || '').hostname; } catch { return ''; }
+        return getAppUrl().hostname;
       })();
 
       const [
@@ -1805,6 +1806,99 @@ export async function adminRoutes(fastify: FastifyInstance) {
       } catch {}
       
       return reply.send({ success: true, message: `Merged ${sourcePersonIds.length} face clusters into ${targetPersonId}` });
+    } catch (e: any) {
+      return reply.status(500).send({ error: e.message });
+    }
+  });
+
+  // ---------------- Database Backup ----------------
+
+  fastify.get('/api/admin/backups', async (request, reply) => {
+    try {
+      const { listBackups, getBackupSettings, getLastBackupAt } = await import('../backup/backup.service');
+      const [backups, settings, lastRun] = await Promise.all([listBackups(), getBackupSettings(), getLastBackupAt()]);
+      return reply.send({ backups, settings, lastRunAt: lastRun });
+    } catch (e: any) {
+      return reply.status(500).send({ error: e.message });
+    }
+  });
+
+  fastify.put('/api/admin/backups/settings', async (request, reply) => {
+    const body = request.body as any;
+    const updates = [];
+    if (body.enabled !== undefined) updates.push({ k: 'backup_enabled', v: Boolean(body.enabled) });
+    if (body.schedule !== undefined) {
+      const s = body.schedule || {};
+      updates.push({
+        k: 'backup_schedule',
+        v: {
+          type: s.type === 'off' ? 'off' : 'daily',
+          hour: Math.max(0, Math.min(23, parseInt(s.hour, 10) || 0)),
+          minute: Math.max(0, Math.min(59, parseInt(s.minute, 10) || 0))
+        }
+      });
+    }
+    if (body.keepDays !== undefined) updates.push({ k: 'backup_keep_days', v: Math.max(0, parseInt(body.keepDays, 10) || 0) });
+    if (body.keepWeeks !== undefined) updates.push({ k: 'backup_keep_weeks', v: Math.max(0, parseInt(body.keepWeeks, 10) || 0) });
+    if (body.keepMonths !== undefined) updates.push({ k: 'backup_keep_months', v: Math.max(0, parseInt(body.keepMonths, 10) || 0) });
+
+    for (const u of updates) {
+      await query(
+        'INSERT INTO admin_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()',
+        [u.k, JSON.stringify(u.v)]
+      );
+    }
+    logAudit('info', 'Backup settings updated', (request as any).user?.id, request.ip);
+    return reply.send({ success: true });
+  });
+
+  fastify.post('/api/admin/backups/run', async (request, reply) => {
+    try {
+      const { runBackup } = await import('../backup/backup.service');
+      const result = await runBackup();
+      logAudit('info', 'Manual database backup triggered', (request as any).user?.id, request.ip);
+      return reply.send({ success: true, ...result });
+    } catch (e: any) {
+      return reply.status(500).send({ error: e.message });
+    }
+  });
+
+  fastify.get('/api/admin/backups/download', async (request, reply) => {
+    const { tier, name } = request.query as any;
+    try {
+      const { resolveBackupPath } = await import('../backup/backup.service');
+      const full = resolveBackupPath(String(tier || ''), String(name || ''));
+      if (!full) return reply.status(404).send({ error: 'Backup not found' });
+      const stream = fs.createReadStream(full);
+      return reply.header('Content-Type', 'application/gzip')
+        .header('Content-Disposition', `attachment; filename="${path.basename(full)}"`)
+        .send(stream);
+    } catch (e: any) {
+      return reply.status(500).send({ error: e.message });
+    }
+  });
+
+  fastify.post('/api/admin/backups/restore', async (request, reply) => {
+    const { tier, name } = request.body as any;
+    try {
+      const { restoreBackup } = await import('../backup/backup.service');
+      await restoreBackup(String(tier || ''), String(name || ''));
+      logAudit('warning', `Database restored from backup: ${name}`, (request as any).user?.id, request.ip);
+      return reply.send({ success: true });
+    } catch (e: any) {
+      return reply.status(500).send({ error: e.message });
+    }
+  });
+
+  fastify.delete('/api/admin/backups', async (request, reply) => {
+    const { tier, name } = request.query as any;
+    try {
+      const { resolveBackupPath } = await import('../backup/backup.service');
+      const full = resolveBackupPath(String(tier || ''), String(name || ''));
+      if (!full) return reply.status(404).send({ error: 'Backup not found' });
+      await fs.promises.unlink(full);
+      logAudit('warning', `Database backup deleted: ${name}`, (request as any).user?.id, request.ip);
+      return reply.send({ success: true });
     } catch (e: any) {
       return reply.status(500).send({ error: e.message });
     }

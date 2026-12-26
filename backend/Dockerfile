@@ -46,6 +46,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get upgrade -y zstd libzstd1 2>/dev/null || true \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
+        postgresql-client \
         ffmpeg \
         libva-drm2 \
         libva2 \

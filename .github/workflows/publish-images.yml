@@ -77,4 +77,4 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
           build-args: |
             VITE_API_URL=${{ vars.VITE_API_URL || '' }}
-            PUBLIC_APP_DOMAIN=${{ vars.PUBLIC_APP_DOMAIN || 'http://localhost:8000' }}
+            PUBLIC_APP_URL=${{ vars.PUBLIC_APP_URL || vars.PUBLIC_APP_DOMAIN || 'http://localhost:8000' }}

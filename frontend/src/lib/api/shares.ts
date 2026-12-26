@@ -1,4 +1,5 @@
-const API_BASE = import.meta.env.VITE_API_URL || '';
+export { API_BASE } from './media';
+import { API_BASE } from './media';
 
 export interface ShareData {
   id?: string;

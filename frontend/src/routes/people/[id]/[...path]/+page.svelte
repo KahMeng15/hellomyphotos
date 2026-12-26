@@ -18,7 +18,7 @@
   } from '$lib/api/media';
   import { computeCoverObjectPosition } from '$lib/utils/cover';
   import { createPersonShare, getActivePersonShares, revokeShare, updateShare, getWatermarkTemplatesForShare, type ShareData, type WatermarkTemplateOption } from '$lib/api/shares';
-  import { formatShareDate, isShareExpired, getNearestExpiryDuration } from '$lib/utils/shareUtils';
+  import { formatShareDate, isShareExpired, getNearestExpiryDuration , buildShareUrl} from '$lib/utils/shareUtils';
   import type { PageData } from './$types';
   import { onMount, onDestroy } from 'svelte';
   import { copyToClipboard } from '$lib/utils/clipboard';
@@ -50,6 +50,7 @@ import EyeOff from '@lucide/svelte/icons/eye-off';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import Tag from '@lucide/svelte/icons/tag';
 import Heart from '@lucide/svelte/icons/heart';
+import { base, appPath } from '$lib/appBase';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { toast } from '$lib/stores/toast';
@@ -679,8 +680,7 @@ import Heart from '@lucide/svelte/icons/heart';
   }
 
   async function copyShareLink(token: string) {
-    const domain = (import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin;
-    const url = `${domain}/share/${token}`;
+    const url = buildShareUrl(token);
     const success = await copyToClipboard(url);
     if (success) {
       toast.success('Link copied to clipboard!');
@@ -748,7 +748,7 @@ import Heart from '@lucide/svelte/icons/heart';
 
 
   function personUrl() {
-    return `/people/${data.id}`;
+    return appPath(`/people/${data.id}`);
   }
 
   function mediaUrl(index: number) {
@@ -973,7 +973,7 @@ import Heart from '@lucide/svelte/icons/heart';
 
     if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowUp')) {
       e.preventDefault();
-      window.location.href = '/people';
+      window.location.href = appPath('/people');
       return;
     }
   }
@@ -1011,7 +1011,7 @@ import Heart from '@lucide/svelte/icons/heart';
 </script>
 
 <div class="header-wrapper {fallbackCoverId ? 'has-cover' : ''}" bind:this={headerWrapper}>
-  <a href="/people"
+  <a href="{base}/people"
      style="position: absolute; top: 24px; left: 24px; z-index: 20; color: rgba(255,255,255,0.4); text-decoration: none; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; transition: color 0.2s, transform 0.2s;"
      onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }}
      onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}
@@ -1069,7 +1069,7 @@ import Heart from '@lucide/svelte/icons/heart';
 
     <div class="header-right">
       <div class="toolbar">
-        <a href="/people" 
+        <a href="{base}/people" 
            class="icon-btn mobile-only-back" 
            style="opacity: {scrollProgress === 1 ? 1 : 0}; width: {scrollProgress === 1 ? '36px' : '0'}; padding: {scrollProgress === 1 ? '8px' : '0'}; margin-right: {scrollProgress === 1 ? '0' : '-8px'}; overflow: hidden; transition: width 0.2s, opacity 0.2s, margin 0.2s, padding 0.2s; pointer-events: {scrollProgress === 1 ? 'auto' : 'none'}; display: flex; align-items: center; justify-content: center; box-sizing: border-box;" 
            title="Back to all people (Backspace)">
@@ -1316,7 +1316,7 @@ import Heart from '@lucide/svelte/icons/heart';
     <div style="background: rgba(0,255,100,0.1); border: 1px solid rgba(0,255,100,0.3); padding: 16px; border-radius: 8px; margin-bottom: 24px;">
       <p style="color: #4ade80; margin-bottom: 8px; font-weight: 500;">Share link created successfully!</p>
       <div style="display: flex; gap: 8px;">
-        <input type="text" readonly value="{(import.meta.env.PUBLIC_APP_DOMAIN as string) || (typeof window !== 'undefined' ? window.location.origin : '')}/share/{newlyCreatedShareToken}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px;" />
+        <input type="text" readonly value="{buildShareUrl(newlyCreatedShareToken)}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px;" />
         <button class="icon-btn" style="display: flex; align-items: center; justify-content: center;" onclick={() => copyShareLink(newlyCreatedShareToken!)}>
           {#if copiedToken === newlyCreatedShareToken}
             <Check size={18} color="#10b981" />

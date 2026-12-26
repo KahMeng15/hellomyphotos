@@ -9,10 +9,12 @@ COPY package*.json ./
 RUN rm -f package-lock.json && npm install --legacy-peer-deps
 COPY . .
 # Vite inlines these at build time; provide defaults so the build works without CI vars.
+# PUBLIC_APP_URL is the full public URL (may include a base path, e.g.
+# https://kmeng.ps.ai/photos) and drives the SvelteKit/PWA base path.
 ARG VITE_API_URL=
-ARG PUBLIC_APP_DOMAIN=http://localhost:8000
+ARG PUBLIC_APP_URL=http://localhost:8000
 ENV VITE_API_URL=$VITE_API_URL
-ENV PUBLIC_APP_DOMAIN=$PUBLIC_APP_DOMAIN
+ENV PUBLIC_APP_URL=$PUBLIC_APP_URL
 RUN npm run build
 
 # Run stage — devDependencies are bundled into the build by Rollup,

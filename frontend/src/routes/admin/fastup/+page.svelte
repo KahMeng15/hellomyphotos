@@ -28,6 +28,7 @@ import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import CornerLeftUp from '@lucide/svelte/icons/corner-left-up';
 import Search from '@lucide/svelte/icons/search';
 import Radio from '@lucide/svelte/icons/radio';
+import { base } from '$lib/appBase';
   import Modal from '$lib/components/Modal.svelte';
   import KpiCard from '$lib/components/KpiCard.svelte';
   import { toast } from '$lib/stores/toast';
@@ -753,7 +754,7 @@ import Radio from '@lucide/svelte/icons/radio';
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
       <a 
-        href="/admin" 
+        href="{base}/admin" 
         title="Back to Admin Dashboard" 
         style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" 
         onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} 

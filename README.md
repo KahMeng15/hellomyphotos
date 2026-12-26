@@ -81,6 +81,27 @@ On first boot, PostgreSQL initializes the schema and seeds the default admin acc
 
 The backend API is **not** exposed to the host. The frontend proxies all `/api/*` calls to it internally.
 
+#### Hosting under a subpath (e.g. `https://mydomain.com/photos`)
+
+The app can be hosted under a base path of an existing domain instead of its own
+subdomain, next to other apps behind a single nginx. Everything is driven by one
+env var — no hardcoded paths:
+
+1. Set the full public URL (including the base path) in `.env`:
+   ```bash
+   PUBLIC_APP_URL=https://mydomain.com/photos
+   ```
+   This single variable drives the auth-cookie domain, CORS origin, share links,
+   the Google Drive OAuth redirect URI, and the SvelteKit/PWA base path.
+2. Rebuild the frontend image (the base path is baked in at build time):
+   `docker compose build frontend && docker compose up -d`
+3. Proxy from your existing nginx to the frontend container. A ready-to-use
+   example (shared Docker network, upload size, timeouts) is in
+   [`examples/nginx/subpath.conf`](examples/nginx/subpath.conf).
+
+If you use the Google Drive integration, also update the authorized redirect URI
+in Google Cloud Console to `https://mydomain.com/photos/api/admin/gdrive/callback`.
+
 ### 8. Backup, restore & helper scripts
 Utility scripts are located in `./scripts`:
 ```bash

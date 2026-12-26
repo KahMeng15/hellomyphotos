@@ -10,6 +10,7 @@
   import LogOut from '@lucide/svelte/icons/log-out';
 import Search from '@lucide/svelte/icons/search';
 import Loader2 from '@lucide/svelte/icons/loader-2';
+import { base, appPath, routePath } from '$lib/appBase';
   import { frontendLogger } from '$lib/utils/frontendLogger';
   import BackendDownPage from '$lib/components/BackendDownPage.svelte';
   import { backendDown, reportBackendDown } from '$lib/stores/backendDown';
@@ -35,7 +36,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   import { toast } from '$lib/stores/toast';
   
   const initialSidebarState = () => {
-    if (page.url.pathname.startsWith('/share/') || page.url.pathname === '/login') return false;
+    if (routePath(page.url.pathname).startsWith('/share/') || routePath(page.url.pathname) === '/login') return false;
     if (typeof window === 'undefined') return undefined;
     if (window.innerWidth <= 768) return false;
     try {
@@ -51,14 +52,14 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   let windowWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1024);
 
   $effect(() => {
-    const path = page.url.pathname;
+    const path = routePath(page.url.pathname);
     if ($currentUser && path === '/') {
-      goto('/folder', { replaceState: true });
+      goto(`${base}/folder`, { replaceState: true });
     }
   });
 
   $effect(() => {
-    const path = page.url.pathname;
+    const path = routePath(page.url.pathname);
     if (path.startsWith('/share/') || path === '/login') {
       isSidebarOpen = false;
     } else {
@@ -91,10 +92,10 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     window.addEventListener('resize', updateWidth);
 
     window.addEventListener('error', (e) => {
-      frontendLogger.error(`Uncaught error: ${e.message}`, page.url.pathname);
+      frontendLogger.error(`Uncaught error: ${e.message}`, routePath(page.url.pathname));
     });
     window.addEventListener('unhandledrejection', (e) => {
-      frontendLogger.error(`Unhandled rejection: ${e.reason}`, page.url.pathname);
+      frontendLogger.error(`Unhandled rejection: ${e.reason}`, routePath(page.url.pathname));
     });
 
     const checkHistory = () => {
@@ -128,25 +129,25 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   onMount(async () => {
     try {
       const user = await loadAuthUser();
-      const path = page.url.pathname;
+      const path = routePath(page.url.pathname);
       if (user) {
         // Authenticated user on root → send straight to the folder browser
-        if (path === '/') goto('/folder');
+        if (path === '/') goto(`${base}/folder`);
       } else {
         // Not logged in — redirect protected routes to login
         if (!path.startsWith('/share/') && path !== '/login' && path !== '/') {
-          goto('/login');
+          goto(`${base}/login`);
         }
       }
     } catch (err: any) {
-      const path = page.url.pathname;
+      const path = routePath(page.url.pathname);
       if (err instanceof BackendError) {
         // Backend is down/unreachable — show a full-screen error page (refresh to recover)
         reportBackendDown(err.statusCode ?? null);
       } else {
         // Unknown error — fall back to redirecting to login for protected routes
         if (!path.startsWith('/share/') && path !== '/login' && path !== '/') {
-          goto('/login');
+          goto(`${base}/login`);
         }
       }
     }
@@ -162,7 +163,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     const el = document.querySelector('.main-content');
     if (el) {
       el.addEventListener('scroll', () => {
-        const key = page.url.pathname;
+        const key = routePath(page.url.pathname);
         scrollPositions.set(key, el.scrollTop);
         try { sessionStorage.setItem(`scroll:${key}`, String(el.scrollTop)); } catch {}
       }, { passive: true });
@@ -170,11 +171,11 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     window.addEventListener('popstate', () => {
       isPopState = true;
     });
-    prevScrollPath = page.url.pathname;
+    prevScrollPath = routePath(page.url.pathname);
   });
 
   $effect.pre(() => {
-    const path = page.url.pathname;
+    const path = routePath(page.url.pathname);
     
     if (prevScrollPath && path !== prevScrollPath) {
       const el = document.querySelector('.main-content');
@@ -186,7 +187,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   });
 
   $effect(() => {
-    const path = page.url.pathname;
+    const path = routePath(page.url.pathname);
     if (prevScrollPath && path !== prevScrollPath) {
       if (isPopState) {
         let saved = scrollPositions.get(path);
@@ -213,7 +214,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   async function handleLogout() {
     currentUser.set(null);
     await logout();
-    goto('/login');
+    goto(`${base}/login`);
   }
 
   function goBack() {
@@ -280,7 +281,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
 
   function handleSearch(e: KeyboardEvent) {
     if (e.key === 'Enter' && searchQuery.trim()) {
-      goto(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      goto(`${base}/search?q=${encodeURIComponent(searchQuery.trim())}`);
     }
   }
 </script>
@@ -288,21 +289,21 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
 <svelte:head>
   <title>hellomyphotos</title>
   <meta name="theme-color" content="#ffffff" />
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="manifest" href="{base}/manifest.webmanifest" />
 </svelte:head>
 
 <div class="app-layout">
   {#if $backendDown}
     <BackendDownPage />
   {:else}
-  {#if page.url.pathname !== '/login' && ($currentUser || page.url.pathname !== '/')}
+  {#if routePath(page.url.pathname) !== '/login' && ($currentUser || routePath(page.url.pathname) !== '/')}
     {#if isSidebarOpen && windowWidth <= 768}
       <div class="sidebar-backdrop" onclick={() => toggleSidebar(false)} transition:fade={{duration: 200}}></div>
     {/if}
 
     <aside class="sidebar {isSidebarOpen === true ? 'force-open' : (isSidebarOpen === false ? 'force-close' : '')}">
       <div class="sidebar-header">
-        <a href={$currentUser ? "/folder" : "/"} class="sidebar-logo-link">
+        <a href={$currentUser ? appPath('/folder') : base || '/'} class="sidebar-logo-link">
           <h1 class="sidebar-logo">
             <span>hello</span>
             <span>myphotos</span>
@@ -331,15 +332,15 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
 
       <nav class="sidebar-nav">
         {#if $currentUser}
-          <a href="/folder">Photos</a>
-          <a href="/people">People</a>
-          <a href="/timeline">Timeline</a>
-          <a href="/settings">Settings</a>
+          <a href="{base}/folder">Photos</a>
+          <a href="{base}/people">People</a>
+          <a href="{base}/timeline">Timeline</a>
+          <a href="{base}/settings">Settings</a>
           {#if $currentUser?.role === 'admin' || $currentUser?.role === 'super_admin'}
-            <a href="/admin">Admin</a>
+            <a href="{base}/admin">Admin</a>
           {/if}
         {:else}
-          <a href="/login">Login</a>
+          <a href="{base}/login">Login</a>
         {/if}
       </nav>
 
@@ -360,12 +361,12 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     </aside>
   {/if}
 
-  <main class="main-content {(page.url.pathname === '/login' || (!$currentUser && page.url.pathname === '/')) ? 'no-padding' : ''} {Boolean(navigating.to) ? 'is-navigating' : ''}">
+  <main class="main-content {(routePath(page.url.pathname) === '/login' || (!$currentUser && routePath(page.url.pathname) === '/')) ? 'no-padding' : ''} {Boolean(navigating.to) ? 'is-navigating' : ''}">
     {#if Boolean(navigating.to)}
       <div class="nav-loading-bar"></div>
     {/if}
 
-    {#if isAuthChecking && !page.url.pathname.startsWith('/share/') && page.url.pathname !== '/login'}
+    {#if isAuthChecking && !routePath(page.url.pathname).startsWith('/share/') && routePath(page.url.pathname) !== '/login'}
       <div class="loading-overlay">
         <div class="spinner"></div>
       </div>
@@ -379,11 +380,11 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
       <MandatorySetupModal />
     {/if}
 
-    {#if page.url.pathname !== '/' && page.url.pathname !== '/login' && !page.url.pathname.startsWith('/admin') && !page.url.pathname.startsWith('/settings')}
-      {#key page.url.pathname}
-        <footer class="app-footer {page.url.pathname.startsWith('/folder') || page.url.pathname.startsWith('/share') ? 'animate-footer' : ''}">
+    {#if routePath(page.url.pathname) !== '/' && routePath(page.url.pathname) !== '/login' && !routePath(page.url.pathname).startsWith('/admin') && !routePath(page.url.pathname).startsWith('/settings')}
+      {#key routePath(page.url.pathname)}
+        <footer class="app-footer {routePath(page.url.pathname).startsWith('/folder') || routePath(page.url.pathname).startsWith('/share') ? 'animate-footer' : ''}">
           <p>
-            {#if page.url.pathname.startsWith('/share/')}
+            {#if routePath(page.url.pathname).startsWith('/share/')}
               Shared with hellomyphotos, a webapp by <a href="https://kahmeng15.github.io" target="_blank" rel="noopener noreferrer">kahmeng</a>
             {:else}
               Hosted with hellomyphotos, a webapp by <a href="https://kahmeng15.github.io" target="_blank" rel="noopener noreferrer">kahmeng</a>
@@ -396,7 +397,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     {/if}
   </main>
 
-  {#if isSidebarOpen === false && page.url.pathname !== '/login' && ($currentUser || page.url.pathname !== '/')}
+  {#if isSidebarOpen === false && routePath(page.url.pathname) !== '/login' && ($currentUser || routePath(page.url.pathname) !== '/')}
     <button class="floating-reopen-btn" transition:fly={{ x: -20, duration: 300, delay: 150 }} onclick={() => toggleSidebar(true)} title="Open sidebar ([)">
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 17 5-5-5-5"/><path d="m6 17 5-5-5-5"/></svg>
     </button>

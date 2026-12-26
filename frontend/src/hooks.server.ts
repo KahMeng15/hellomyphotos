@@ -1,10 +1,16 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import { base } from '$lib/appBase';
 
 const BACKEND_URL = process.env.BACKEND_PROXY_URL || 'http://localhost:3000';
 
 export const handle: Handle = async ({ event, resolve }) => {
-  if (event.url.pathname.startsWith('/api')) {
-    const targetUrl = new URL(event.url.pathname + event.url.search, BACKEND_URL);
+  // Strip the app's base path (e.g. /photos) so the backend always sees /api/...
+  let pathname = event.url.pathname;
+  if (base && pathname.startsWith(base)) {
+    pathname = pathname.slice(base.length) || '/';
+  }
+  if (pathname.startsWith('/api')) {
+    const targetUrl = new URL(pathname + event.url.search, BACKEND_URL);
 
     const headers = new Headers();
     for (const name of [

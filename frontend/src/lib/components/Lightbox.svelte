@@ -4,6 +4,7 @@
   import type { MediaFile } from '$lib/api/media';
   import { getPreviewUrl, getStreamUrl, getThumbnailUrl, fetchMediaFaces, repairMedia, getMediaQueueStatus, fetchAlternates, setHeroPhoto, togglePhotoVisibility, toggleFavorite, API_BASE } from '$lib/api/media';
   import { createShare } from '$lib/api/shares';
+  import { appPath } from '$lib/appBase';
   import { copyToClipboard } from '$lib/utils/clipboard';
   import BlurhashImage from './BlurhashImage.svelte';
   import Modal from './Modal.svelte';
@@ -27,6 +28,7 @@ import ExternalLink from '@lucide/svelte/icons/external-link';
 import Copy from '@lucide/svelte/icons/copy';
 import QrCode from '@lucide/svelte/icons/qr-code';
 import Heart from '@lucide/svelte/icons/heart';
+import { buildShareUrl } from '$lib/utils/shareUtils';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { formatDate, getRawDate } from '$lib/utils/date';
   import { tracker } from '$lib/utils/analyticsTracker';
@@ -199,11 +201,11 @@ import Heart from '@lucide/svelte/icons/heart';
       const fullPath = segments.join('/');
       if (baseFolderPath && fullPath.startsWith(baseFolderPath)) {
         const rest = fullPath.substring(baseFolderPath.length).replace(/^\//, '');
-        return `/share/${token}${rest ? '/' + rest : ''}`;
+        return appPath(`/share/${token}${rest ? '/' + rest : ''}`);
       }
       return '';
     }
-    return `/folder/${segments.join('/')}`;
+    return appPath(`/folder/${segments.join('/')}`);
   }
   
   function close() {
@@ -720,8 +722,7 @@ import Heart from '@lucide/svelte/icons/heart';
       const date = new Date();
       date.setDate(date.getDate() + 7);
       const shareToken = await createShare(media.folder_path, media.id, allowDownload, false, false, date.toISOString());
-      const domain = (import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin;
-      const url = `${domain}/share/${shareToken}`;
+        const url = buildShareUrl(shareToken);
       sharedUrl = url;
       return url;
     } finally {
@@ -1243,7 +1244,7 @@ import Heart from '@lucide/svelte/icons/heart';
               <div class="face-list">
                 {#each faces as face}
                   {#if face.person_id}
-                    <a href={`/people/${face.person_id}`} class="face-item" onclick={close}>
+                    <a href={appPath(`/people/${face.person_id}`)} class="face-item" onclick={close}>
                       <span class="face-avatar">
                         <BlurhashImage 
                           hash={''}

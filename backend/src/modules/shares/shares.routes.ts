@@ -18,6 +18,7 @@ const CACHE_ROOT = path.resolve(process.env.CACHE_ROOT || defaultCacheDir);
 
 import { requireAuth, hasFolderAccess, invalidateShareCache, getSharePasswordSig } from '../../utils/auth';
 import { getClientIp } from '../../utils/getIp';
+import { getAppUrl, appLink } from '../../utils/appUrl';
 import { sendPlainTextEmail } from '../../utils/mailer';
 import { isShareLockdownActive } from '../../utils/lockdown';
 import { WatermarkService } from '../media/watermark.service';
@@ -38,15 +39,12 @@ function getShareCookieOptions(request: FastifyRequest, maxAge: number) {
   const rawHost = (request.headers['x-forwarded-host'] || request.headers.host || '').toString().split(',')[0].trim().toLowerCase();
   const reqHostname = rawHost.split(':')[0];
 
-  const APP_DOMAIN = process.env.APP_DOMAIN || '';
+  const APP_HOSTNAME = getAppUrl().hostname;
   let cookieDomain: string | undefined = undefined;
-  if (APP_DOMAIN && reqHostname && reqHostname !== 'localhost' && reqHostname !== '127.0.0.1') {
-    try {
-      const hn = new URL(APP_DOMAIN).hostname.toLowerCase();
-      if (hn !== 'localhost' && hn !== '127.0.0.1' && (reqHostname === hn || reqHostname.endsWith(`.${hn}`))) {
-        cookieDomain = hn;
-      }
-    } catch {}
+  if (APP_HOSTNAME && reqHostname && reqHostname !== 'localhost' && reqHostname !== '127.0.0.1') {
+    if (APP_HOSTNAME !== 'localhost' && APP_HOSTNAME !== '127.0.0.1' && (reqHostname === APP_HOSTNAME || reqHostname.endsWith(`.${APP_HOSTNAME}`))) {
+      cookieDomain = APP_HOSTNAME;
+    }
   }
 
   return {
@@ -1684,7 +1682,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     `, [token, folderPath, name?.trim() || null, email?.trim() || null, note?.trim() || null]);
 
     // Send email notification to admin / creator
-    const APP_DOMAIN = process.env.PUBLIC_APP_DOMAIN || process.env.APP_DOMAIN || 'http://localhost:8000';
+    const APP_DOMAIN = getAppUrl().url;
     const recipients = new Set<string>();
 
     if (process.env.ADMIN_EMAIL) {
@@ -1821,7 +1819,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       WHERE id = $1
     `, [id]);
 
-    const APP_DOMAIN = process.env.PUBLIC_APP_DOMAIN || process.env.APP_DOMAIN || 'http://localhost:8000';
+    const APP_DOMAIN = getAppUrl().url;
     const folderName = targetFolderPath ? (targetFolderPath.split('/').pop() || targetFolderPath) : 'Shared Folder';
     const linkUrl = `${APP_DOMAIN}/share/${finalToken}`;
 

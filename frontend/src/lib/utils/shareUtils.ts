@@ -1,3 +1,16 @@
+import { appPath } from '$lib/appBase';
+
+/**
+ * Build an absolute share URL for a token. Uses PUBLIC_APP_URL (full public
+ * URL, may include a base path like /photos) when set; falls back to the
+ * current origin plus the SvelteKit base path.
+ */
+export function buildShareUrl(token: string): string {
+  const envUrl = import.meta.env.PUBLIC_APP_URL;
+  if (envUrl) return `${envUrl.replace(/\/+$/, '')}/share/${token}`;
+  return `${window.location.origin}${appPath(`/share/${token}`)}`;
+}
+
 export function formatShareDate(dateInput: string | Date | null | undefined): string {
   if (!dateInput) return 'Never';
   const d = new Date(dateInput);

@@ -14,6 +14,7 @@ import ExternalLink from '@lucide/svelte/icons/external-link';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import AlertCircle from '@lucide/svelte/icons/alert-circle';
 import Send from '@lucide/svelte/icons/send';
+import { base } from '$lib/appBase';
   import { 
     getAdminAccessRequests, deleteAdminAccessRequest, respondAccessRequest,
     type AccessRequest 
@@ -166,7 +167,7 @@ import Send from '@lucide/svelte/icons/send';
   <!-- Top Navigation & Header -->
   <div class="header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px;">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a href="/admin/shares" class="icon-btn" style="text-decoration: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; color: white;" title="Back to Shares">
+      <a href="{base}/admin/shares" class="icon-btn" style="text-decoration: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: rgba(255,255,255,0.05); border-radius: 50%; color: white;" title="Back to Shares">
         <ChevronLeft size={24} />
       </a>
       <div>
@@ -185,7 +186,7 @@ import Send from '@lucide/svelte/icons/send';
     </div>
 
     <div style="display: flex; gap: 10px;">
-      <a href="/admin/shares" class="btn" style="background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border); color: white; text-decoration: none; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; padding: 8px 14px;">
+      <a href="{base}/admin/shares" class="btn" style="background: rgba(255,255,255,0.06); border: 1px solid var(--glass-border); color: white; text-decoration: none; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; padding: 8px 14px;">
         <span>Manage All Shares</span>
       </a>
       <button class="icon-btn" style="width: 38px; height: 38px; display: flex; align-items: center; justify-content: center;" onclick={fetchRequests} title="Refresh Requests">
@@ -294,7 +295,7 @@ import Send from '@lucide/svelte/icons/send';
               <div style="display: flex; align-items: center; gap: 6px; font-size: 0.82rem;">
                 {#if req.folder_path || req.share_folder_path}
                   <Folder size={14} color="#60a5fa" />
-                  <a href="/folder/{req.folder_path || req.share_folder_path}" target="_blank" style="color: #93c5fd; text-decoration: none; font-family: monospace;">
+                  <a href="{base}/folder/{req.folder_path || req.share_folder_path}" target="_blank" style="color: #93c5fd; text-decoration: none; font-family: monospace;">
                     {req.folder_path || req.share_folder_path}
                   </a>
                 {:else if req.media_file_name}
@@ -308,7 +309,7 @@ import Send from '@lucide/svelte/icons/send';
                 {/if}
               </div>
               <div style="font-size: 0.75rem; color: #71717a; font-family: monospace;">
-                Token: <a href="/share/{req.share_token}" target="_blank" style="color: #71717a; text-decoration: none;">{req.share_token}</a>
+                Token: <a href="{base}/share/{req.share_token}" target="_blank" style="color: #71717a; text-decoration: none;">{req.share_token}</a>
               </div>
             </div>
           </div>

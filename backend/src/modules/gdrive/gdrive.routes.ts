@@ -1,3 +1,4 @@
+import { getAppUrl } from '../../utils/appUrl';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { requireAuth } from '../../utils/auth';
 import { requireStagingAuth } from '../staging/staging.routes';
@@ -12,7 +13,7 @@ export async function gdriveRoutes(fastify: FastifyInstance) {
   fastify.get('/api/admin/gdrive/callback', async (request: FastifyRequest<{ Querystring: { code?: string; error?: string; state?: string } }>, reply: FastifyReply) => {
     const { code, error } = request.query;
 
-    const appDomain = (process.env.PUBLIC_APP_DOMAIN || process.env.APP_DOMAIN || '').replace(/\/+$/, '');
+    const appDomain = getAppUrl().url;
     const redirectUrl = `${appDomain}/admin/settings?tab=gdrive`;
 
     if (error) {

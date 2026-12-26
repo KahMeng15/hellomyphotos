@@ -1,10 +1,11 @@
 <script lang="ts">
+import { base } from '$lib/appBase';
   import { currentUser } from '$lib/stores/auth';
   import { goto } from '$app/navigation';
 
   $effect(() => {
     if ($currentUser) {
-      goto('/folder', { replaceState: true });
+      goto(`${base}/folder`, { replaceState: true });
     }
   });
 </script>
@@ -17,7 +18,7 @@
     <p style="color: #71717a; font-size: 0.95rem; margin-bottom: 32px;">
       Learn more about this app at <a href="https://kahmeng15.github.io/hellomyphotos" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline;">kahmeng15.github.io/hellomyphotos</a>
     </p>
-    <a href="/login" class="btn" style="text-decoration: none; font-size: 1.125rem; padding: 12px 24px; display: inline-block;">
+    <a href="{base}/login" class="btn" style="text-decoration: none; font-size: 1.125rem; padding: 12px 24px; display: inline-block;">
       Login
     </a>
   </div>

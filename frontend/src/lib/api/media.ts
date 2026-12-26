@@ -26,7 +26,13 @@ export interface MediaFile {
   face_count?: number;
 }
 
-export const API_BASE = import.meta.env.VITE_API_URL || '';
+/**
+ * Origin/base all API calls are made against. VITE_API_URL wins (API hosted
+ * on a separate origin); otherwise API calls are same-origin and must carry
+ * the app's base path — an empty string would hit the domain root and 502
+ * behind a reverse proxy that only routes the base path to the app.
+ */
+export const API_BASE = import.meta.env.VITE_API_URL || import.meta.env.BASE_URL.replace(/\/+$/, '');
 
 export interface DirectoryInfo {
   name: string;

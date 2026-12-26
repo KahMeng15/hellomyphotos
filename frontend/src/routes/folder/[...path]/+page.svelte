@@ -8,7 +8,7 @@ import { slide } from 'svelte/transition';
   import { computeCoverObjectPosition } from '$lib/utils/cover';
   import { getSortDate, getRawDate } from '$lib/utils/date';
   import { createShare, getActiveShares, revokeShare, updateShare, getAccessRequests, respondAccessRequest, getWatermarkTemplatesForShare, type ShareData, type AccessRequest, type WatermarkTemplateOption } from '$lib/api/shares';
-  import { formatShareDate, isShareExpired, getNearestExpiryDuration } from '$lib/utils/shareUtils';
+  import { formatShareDate, isShareExpired, getNearestExpiryDuration , buildShareUrl} from '$lib/utils/shareUtils';
   import { invalidateAll, goto } from '$app/navigation';
   import { onMount, onDestroy } from 'svelte';
   import { copyToClipboard } from '$lib/utils/clipboard';
@@ -64,6 +64,7 @@ import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import Tag from '@lucide/svelte/icons/tag';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
+import { base, appPath } from '$lib/appBase';
   import { generateNaturalPassword } from '$lib/utils/passwordGenerator';
   import { clickOutside } from '$lib/actions/clickOutside';
   import { getFolderGDriveSync, enableFolderGDriveSync, triggerFolderGDriveSync, togglePauseFolderGDriveSync, disableFolderGDriveSync, listGoogleAccounts, listGoogleDriveFolders, getGoogleAccountStorageQuota, getCaesiumSettings, updateFolderCaesiumSettings, updateFolderWatermarkSettings, type FolderSyncInfo, type GoogleAccount, type GoogleDriveStorageQuota, type CaesiumConfig } from '$lib/api/gdrive';
@@ -970,8 +971,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   }
 
   async function copyShareLink(token: string) {
-    const domain = (import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin;
-    const url = `${domain}/share/${token}`;
+    const url = buildShareUrl(token);
     const success = await copyToClipboard(url);
     if (success) {
       toast.success('Link copied to clipboard!');
@@ -1077,7 +1077,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
   async function handleRegenerateOG() {
     try {
       isRegeneratingOG = true;
-      const res = await fetch('/api/folder/regenerate-og', {
+      const res = await fetch(`${base}/api/folder/regenerate-og`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ folder: data.folderPath || '' })
@@ -1374,7 +1374,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 
   function folderUrl() {
     const fp = data.folderPath || '';
-    return fp ? `/folder/${encodePath(fp)}` : '/folder';
+    return fp ? appPath(`/folder/${encodePath(fp)}`) : appPath('/folder');
   }
 
   function mediaUrl(index: number) {
@@ -1569,7 +1569,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
     const parts = data.folderPath.split('/').filter(Boolean);
     parts.pop();
     const parent = parts.join('/');
-    goto(parent ? `/folder/${encodePath(parent)}` : '/folder');
+    goto(parent ? appPath(`/folder/${encodePath(parent)}`) : appPath('/folder'));
   }
 
   function handleGalleryKeydown(e: KeyboardEvent) {
@@ -1704,7 +1704,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 
 <div class="header-wrapper {fallbackCoverId ? 'has-cover' : ''}" bind:this={headerWrapper}>
   {#if data.folderPath}
-    <a href="/folder/{data.folderPath.split('/').slice(0, -1).join('/')}" 
+    <a href="{base}/folder/{data.folderPath.split('/').slice(0, -1).join('/')}" 
        style="position: absolute; top: 24px; left: 24px; z-index: 20; color: rgba(255,255,255,0.4); text-decoration: none; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; transition: color 0.2s, transform 0.2s;"
        onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }}
        onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}
@@ -1735,7 +1735,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
             <div class="subheading breadcrumbs">
               {#each data.folderPath.split('/').slice(0, -1) as part, index}
                 {#if index > 0}<span class="separator"> &gt; </span>{/if}
-                <a href="/folder/{data.folderPath.split('/').slice(0, index + 1).join('/')}">{part}</a>
+                <a href="{base}/folder/{data.folderPath.split('/').slice(0, index + 1).join('/')}">{part}</a>
               {/each}
             </div>
           {/if}
@@ -1751,7 +1751,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
     <div class="header-right">
       <div class="toolbar">
         {#if data.folderPath}
-          <a href="/folder/{data.folderPath.split('/').slice(0, -1).join('/')}" 
+          <a href="{base}/folder/{data.folderPath.split('/').slice(0, -1).join('/')}" 
              class="icon-btn mobile-only-back" 
              style="opacity: {scrollProgress === 1 ? 1 : 0}; width: {scrollProgress === 1 ? '30px' : '0'}; padding: {scrollProgress === 1 ? '4px' : '0'}; margin-right: {scrollProgress === 1 ? '0' : '-8px'}; overflow: hidden; transition: width 0.2s, opacity 0.2s, margin 0.2s, padding 0.2s; pointer-events: {scrollProgress === 1 ? 'auto' : 'none'}; display: flex; align-items: center; justify-content: center; box-sizing: border-box;" 
              title="Go to parent folder (Backspace)">
@@ -1759,7 +1759,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
           </a>
         {/if}
         {#if $currentUser?.role === 'admin' || $currentUser?.role === 'super_admin'}
-          <a href="/admin/analytics/folder/{encodePath(data.folderPath || '')}?from={encodePath(data.folderPath || '')}" class="icon-btn" title="Folder Analytics" style="display: inline-flex; align-items: center; justify-content: center;">
+          <a href="{base}/admin/analytics/folder/{encodePath(data.folderPath || '')}?from={encodePath(data.folderPath || '')}" class="icon-btn" title="Folder Analytics" style="display: inline-flex; align-items: center; justify-content: center;">
             <BarChart3 size={18} />
           </a>
         {/if}
@@ -1957,7 +1957,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
       <a 
         class="dir-card" 
         style="animation-delay: {i * 40}ms; z-index: {activeFolderMenu === dir.name ? 50 : 'auto'};" 
-        href={dir.path ? `/folder/${encodePath(dir.path)}` : `/folder/${data.folderPath ? data.folderPath + '/' + dir.name : dir.name}`}
+        href={dir.path ? appPath(`/folder/${encodePath(dir.path)}`) : appPath(`/folder/${data.folderPath ? data.folderPath + '/' + dir.name : dir.name}`)}
         onclick={(e) => { 
           if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('.dropdown-menu')) {
             e.preventDefault();
@@ -2241,7 +2241,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
         <div style="background: rgba(0,255,100,0.1); border: 1px solid rgba(0,255,100,0.3); padding: 16px; border-radius: 8px; margin-bottom: 20px;">
           <p style="color: #4ade80; margin-bottom: 8px; font-weight: 500;">Share link created successfully!</p>
           <div style="display: flex; gap: 8px;">
-            <input type="text" readonly value="{(import.meta.env.PUBLIC_APP_DOMAIN as string) || window.location.origin}/share/{newlyCreatedShareToken}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px;" />
+            <input type="text" readonly value="{buildShareUrl(newlyCreatedShareToken)}" style="flex: 1; padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--glass-border); color: white; border-radius: 4px;" />
             <button class="icon-btn" style="display: flex; align-items: center; justify-content: center;" onclick={() => copyShareLink(newlyCreatedShareToken!)}>
               {#if copiedToken === newlyCreatedShareToken}
                 <Check size={18} color="#10b981" />
@@ -3656,7 +3656,7 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
             <p style="color: #888; font-size: 0.85rem; margin-bottom: 16px; max-width: 380px; margin-left: auto; margin-right: auto;">
               Please connect your Google Drive account in Admin Settings before setting up sync for this folder.
             </p>
-            <a href="/admin/settings" class="btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
+            <a href="{base}/admin/settings" class="btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
               <Settings size={15} /> Go to Admin Settings
             </a>
           </div>

@@ -16,6 +16,7 @@ import Download from '@lucide/svelte/icons/download';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Check from '@lucide/svelte/icons/check';
 import Camera from '@lucide/svelte/icons/camera';
+import { base } from '$lib/appBase';
   import { toast } from '$lib/stores/toast';
 
   interface SampleImage {
@@ -605,7 +606,7 @@ import Camera from '@lucide/svelte/icons/camera';
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
       <a
-        href="/admin"
+        href="{base}/admin"
         title="Back to Admin Dashboard"
         class="back-btn"
       >

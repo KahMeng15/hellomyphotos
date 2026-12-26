@@ -15,6 +15,11 @@ import CheckCircle from '@lucide/svelte/icons/check-circle';
 import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 import Minimize2 from '@lucide/svelte/icons/minimize-2';
 import Check from '@lucide/svelte/icons/check';
+import DatabaseBackup from '@lucide/svelte/icons/database-backup';
+import Download from '@lucide/svelte/icons/download';
+import Play from '@lucide/svelte/icons/play';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import { base } from '$lib/appBase';
   import { toast } from '$lib/stores/toast';
   import { listGoogleAccounts, disconnectGoogleAccount, getGoogleAuthUrl, getCaesiumSettings, updateCaesiumDefaultSettings, type GoogleAccount, type CaesiumConfig } from '$lib/api/gdrive';
   import { page } from '$app/state';
@@ -140,10 +145,122 @@ import Check from '@lucide/svelte/icons/check';
     }
   }
 
+  // Database backup state
+  interface BackupFileInfo { tier: 'daily' | 'weekly' | 'monthly'; name: string; sizeBytes: number; modifiedAt: string; }
+  let backupSettings = $state({ enabled: true, schedule: { type: 'daily', hour: 3, minute: 0 }, keepDays: 30, keepWeeks: 8, keepMonths: 6 });
+  let backupList = $state<BackupFileInfo[]>([]);
+  let lastBackupAt = $state<string | null>(null);
+  let loadingBackups = $state(false);
+  let savingBackups = $state(false);
+  let runningBackup = $state(false);
+  let restoringName = $state<string | null>(null);
+  let deletingName = $state<string | null>(null);
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let v = bytes / 1024; let i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return `${v.toFixed(1)} ${units[i]}`;
+  }
+
+  async function loadBackups() {
+    loadingBackups = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backups`, { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        backupSettings = data.settings;
+        backupList = data.backups;
+        lastBackupAt = data.lastRunAt;
+      }
+    } catch (e: any) {
+      console.warn('Could not load backups:', e.message);
+    } finally {
+      loadingBackups = false;
+    }
+  }
+
+  async function saveBackupSettings() {
+    savingBackups = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backups/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(backupSettings)
+      });
+      if (res.ok) {
+        toast.success('Backup settings saved!');
+        await loadBackups();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Failed to save backup settings');
+      }
+    } finally {
+      savingBackups = false;
+    }
+  }
+
+  async function runBackupNow() {
+    runningBackup = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backups/run`, { method: 'POST', credentials: 'include' });
+      if (res.ok) {
+        toast.success('Backup completed!');
+        await loadBackups();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Backup failed');
+      }
+    } finally {
+      runningBackup = false;
+    }
+  }
+
+  async function restoreBackup(b: BackupFileInfo) {
+    if (!confirm(`Restore the database from "${b.name}"?\n\nWARNING: Current database data will be overwritten. The application may misbehave until restarted.`)) return;
+    restoringName = b.name;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backups/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ tier: b.tier, name: b.name })
+      });
+      if (res.ok) {
+        toast.success('Database restored. Consider restarting the backend services.');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Restore failed');
+      }
+    } finally {
+      restoringName = null;
+    }
+  }
+
+  async function deleteBackup(b: BackupFileInfo) {
+    if (!confirm(`Delete backup "${b.name}" permanently?`)) return;
+    deletingName = b.name;
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backups?tier=${encodeURIComponent(b.tier)}&name=${encodeURIComponent(b.name)}`, { method: 'DELETE', credentials: 'include' });
+      if (res.ok) {
+        backupList = backupList.filter(x => !(x.tier === b.tier && x.name === b.name));
+        toast.success('Backup deleted');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Delete failed');
+      }
+    } finally {
+      deletingName = null;
+    }
+  }
+
   onMount(() => {
     loadSettings();
     loadGDriveAccounts();
     loadCaesiumSettings();
+    loadBackups();
 
     // Check query params for OAuth result
     const searchParams = new URLSearchParams(window.location.search);
@@ -193,7 +310,7 @@ import Check from '@lucide/svelte/icons/check';
 <div class="admin-container">
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a href="/admin" title="Back to Admin Dashboard" style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}>
+      <a href="{base}/admin" title="Back to Admin Dashboard" style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}>
         <ChevronLeft size={28} strokeWidth={2.5} />
       </a>
       <div>
@@ -554,8 +671,8 @@ import Check from '@lucide/svelte/icons/check';
               </label>
             </div>
 
-            <button 
-              class="btn primary sm" 
+            <button
+              class="btn primary sm"
               style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
               onclick={handleSaveCaesiumDefaults}
               disabled={savingCaesium}
@@ -563,6 +680,106 @@ import Check from '@lucide/svelte/icons/check';
               <Save size={14} />
               {savingCaesium ? 'Saving...' : 'Save Remembered Defaults'}
             </button>
+          {/if}
+        </div>
+      </div>
+
+      <!-- Database Backup Card -->
+      <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+          <DatabaseBackup size={20} color="#60a5fa" />
+          <div style="flex: 1;">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <h3 style="margin: 0;">Database Backup & Restore</h3>
+              {#if lastBackupAt}
+                <span style="font-size: 0.7rem; color: #a1a1aa;">
+                  Last backup: {new Date(lastBackupAt).toLocaleString()}
+                </span>
+              {/if}
+            </div>
+            <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: #a1a1aa;">
+              Scheduled PostgreSQL dumps stored in volumes/backups (daily / weekly / monthly with GFS retention).
+            </p>
+          </div>
+          <button class="btn primary sm" onclick={runBackupNow} disabled={runningBackup || !backupSettings.enabled}>
+            {#if runningBackup}
+              <span class="spinner-inline"></span> Backing up...
+            {:else}
+              <Play size={14} /> Back Up Now
+            {/if}
+          </button>
+        </div>
+        <div class="card-body">
+          {#if loadingBackups}
+            <div style="padding: 1rem; text-align: center; color: #71717a;">Loading backups...</div>
+          {:else}
+            <!-- Schedule & retention -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; align-items: end;">
+              <div class="form-group" style="margin: 0;">
+                <label>Backups</label>
+                <select bind:value={backupSettings.enabled} onchange={(e) => backupSettings.enabled = (e.currentTarget as HTMLSelectElement).value === 'true'}>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label>Run Daily At (UTC-ish server time)</label>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  <input type="number" min="0" max="23" bind:value={backupSettings.schedule.hour} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
+                  <span style="color: #71717a;">:</span>
+                  <input type="number" min="0" max="59" bind:value={backupSettings.schedule.minute} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
+                </div>
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label>Keep Days</label>
+                <input type="number" min="0" bind:value={backupSettings.keepDays} />
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label>Keep Weeks</label>
+                <input type="number" min="0" bind:value={backupSettings.keepWeeks} />
+              </div>
+              <div class="form-group" style="margin: 0;">
+                <label>Keep Months</label>
+                <input type="number" min="0" bind:value={backupSettings.keepMonths} />
+              </div>
+              <button class="btn secondary sm" style="height: 42px;" onclick={saveBackupSettings} disabled={savingBackups}>
+                <Save size={14} /> {savingBackups ? 'Saving...' : 'Save Backup Settings'}
+              </button>
+            </div>
+
+            <hr class="card-divider" />
+
+            <!-- Backup list -->
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h4 style="margin: 0; font-size: 0.95rem;">Existing Backups ({backupList.length})</h4>
+              </div>
+              {#if backupList.length === 0}
+                <p class="help">No backups found yet. Click "Back Up Now" or wait for the scheduled run.</p>
+              {:else}
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 320px; overflow-y: auto;">
+                  {#each backupList as b (b.tier + '/' + b.name)}
+                    <div style="display: flex; align-items: center; gap: 0.75rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 0.6rem 0.9rem;">
+                      <span style="font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 8px; border-radius: 4px; {b.tier === 'daily' ? 'background: rgba(59,130,246,0.15); color: #60a5fa;' : b.tier === 'weekly' ? 'background: rgba(168,85,247,0.15); color: #d8b4fe;' : 'background: rgba(16,185,129,0.15); color: #34d399;'}">
+                        {b.tier}
+                      </span>
+                      <span style="flex: 1; font-family: monospace; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{b.name}</span>
+                      <span style="font-size: 0.75rem; color: #a1a1aa; white-space: nowrap;">{formatBytes(b.sizeBytes)}</span>
+                      <span style="font-size: 0.75rem; color: #71717a; white-space: nowrap;">{new Date(b.modifiedAt).toLocaleString()}</span>
+                      <a class="btn sm secondary" href={`${API_BASE}/api/admin/backups/download?tier=${encodeURIComponent(b.tier)}&name=${encodeURIComponent(b.name)}`} download title="Download">
+                        <Download size={14} />
+                      </a>
+                      <button class="btn sm secondary" onclick={() => restoreBackup(b)} disabled={restoringName !== null} title="Restore database from this backup" style="color: #fbbf24;">
+                        {#if restoringName === b.name}<span class="spinner-inline"></span>{:else}<RotateCcw size={14} />{/if}
+                      </button>
+                      <button class="btn sm secondary" onclick={() => deleteBackup(b)} disabled={deletingName !== null} title="Delete this backup" style="color: #f87171;">
+                        {#if deletingName === b.name}<span class="spinner-inline"></span>{:else}<Trash2 size={14} />{/if}
+                      </button>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
           {/if}
         </div>
       </div>
@@ -624,6 +841,12 @@ import Check from '@lucide/svelte/icons/check';
   .slider-val { background: rgba(168,85,247,0.2); color: #d8b4fe; padding: 0.25rem 0.5rem; border-radius: 4px; font-family: monospace; font-size: 0.9rem; }
 
   .preset-btns { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+
+  .spinner-inline {
+    display: inline-block; width: 12px; height: 12px;
+    border: 2px solid rgba(255,255,255,0.2); border-top-color: white;
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
   
   .btn {
     display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1.5rem;
