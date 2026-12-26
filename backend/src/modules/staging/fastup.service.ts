@@ -222,10 +222,24 @@ interface PurgeJob {
   phase: 'preparing' | 'thumbnails' | 'database' | 'directory' | 'caches' | 'complete';
   total: number;
   processed: number;
+  // Whole-job progress in [0, 100], spanning every phase so the bar never stalls at a plateau.
+  percent: number;
   deletedCount: number;
   error: string | null;
   startedAt: number;
 }
+
+// Weights of each phase as a share of the whole purge job.
+// Thumbnails: the bulk of files, reported per file.
+// Database DELETE + recursive directory removal: the actually slow parts, so they
+// get real weight (25% + 30%) instead of the bar sitting at ~99% while they run.
+const PURGE_PHASE_WEIGHTS: Record<Exclude<PurgeJob['phase'], 'complete'>, [number, number]> = {
+  preparing: [0, 0.02],
+  thumbnails: [0.02, 0.42],
+  database: [0.42, 0.67],
+  directory: [0.67, 0.97],
+  caches: [0.97, 1]
+};
 
 export class FastUpService {
   private static cacheDiskSizeRefresh: Promise<number> | null = null;
@@ -1362,6 +1376,7 @@ export class FastUpService {
       phase: 'preparing',
       total: 0,
       processed: 0,
+      percent: 1,
       deletedCount: 0,
       error: null,
       startedAt: Date.now()
@@ -1386,18 +1401,42 @@ export class FastUpService {
     if (!job) {
       return null;
     }
-    const pct = job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100)) : 0;
+    const pct = job.status === 'done' ? 100 : Math.min(99, Math.max(1, Math.round(job.percent)));
     return {
       sessionId: safeId,
       status: job.status,
       phase: job.phase,
       total: job.total,
       processed: job.processed,
-      percent: job.status === 'done' ? 100 : pct,
+      percent: pct,
       deletedCount: job.deletedCount,
       error: job.error,
       elapsedMs: Date.now() - job.startedAt
     };
+  }
+
+  /**
+   * Recursively deletes a directory tree, calling onProgress after each removed entry.
+   * Equivalent to fs.rm(recursive, force) but observable.
+   */
+  private static async walkDelete(target: string, onProgress: () => void): Promise<void> {
+    let entries;
+    try {
+      entries = await fs.promises.readdir(target, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    await Promise.all(entries.map(async (entry) => {
+      const full = path.join(target, entry.name);
+      if (entry.isDirectory()) {
+        await FastUpService.walkDelete(full, onProgress);
+      } else {
+        await fs.promises.unlink(full).catch(() => {});
+        onProgress();
+      }
+    }));
+    await fs.promises.rmdir(target).catch(() => {});
+    onProgress();
   }
 
   /**
@@ -1424,6 +1463,7 @@ export class FastUpService {
     if (job) {
       job.total = Math.max(deletedCount, 1);
       job.phase = 'thumbnails';
+      job.percent = PURGE_PHASE_WEIGHTS.thumbnails[0] * 100;
     }
 
     // 2. Remove cached thumbnails (progress reported per file)
@@ -1450,6 +1490,7 @@ export class FastUpService {
     const CONCURRENCY = 20;
     let cursor = 0;
     const rows = filesRes.rows;
+    const [thumbStart, thumbEnd] = PURGE_PHASE_WEIGHTS.thumbnails;
     const worker = async () => {
       while (true) {
         const idx = cursor++;
@@ -1461,13 +1502,19 @@ export class FastUpService {
         if (wmMatches) {
           await Promise.all(wmMatches.map(wmF => fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {})));
         }
-        if (job) job.processed = idx + 1;
+        if (job) {
+          job.processed = idx + 1;
+          job.percent = (thumbStart + ((idx + 1) / job.total) * (thumbEnd - thumbStart)) * 100;
+        }
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(rows.length, 1)) }, worker));
 
     // 3. Remove DB records
-    if (job) job.phase = 'database';
+    if (job) {
+      job.phase = 'database';
+      job.percent = PURGE_PHASE_WEIGHTS.database[0] * 100;
+    }
     await query(
       `DELETE FROM media_files
        WHERE (folder_path = $1 OR folder_path LIKE $2) AND is_staged = true`,
@@ -1475,13 +1522,42 @@ export class FastUpService {
     );
 
     // 4. Remove physical directory from STAGING_ROOT
-    if (job) job.phase = 'directory';
+    // This is the slowest part for large sessions, so walk it per-entry for real progress
+    if (job) {
+      job.phase = 'directory';
+      job.percent = PURGE_PHASE_WEIGHTS.directory[0] * 100;
+    }
     if (fs.existsSync(sessionDir)) {
-      await fs.promises.rm(sessionDir, { recursive: true, force: true });
+      let dirTotal = 0;
+      try {
+        const dirHandle = await fs.promises.opendir(sessionDir);
+        while (true) {
+          const e = await dirHandle.read();
+          if (e === null) break;
+          dirTotal++;
+        }
+        await dirHandle.close();
+      } catch {}
+      if (job && dirTotal > 0) {
+        const [dirStart, dirEnd] = PURGE_PHASE_WEIGHTS.directory;
+        job.total = Math.max(dirTotal, 1);
+        job.processed = 0;
+        let dirDone = 0;
+        await FastUpService.walkDelete(sessionDir, async () => {
+          dirDone++;
+          job.processed = dirDone;
+          job.percent = (dirStart + (dirDone / job.total) * (dirEnd - dirStart)) * 100;
+        });
+      } else {
+        await fs.promises.rm(sessionDir, { recursive: true, force: true });
+      }
     }
 
     // 5. Invalidate caches
-    if (job) job.phase = 'caches';
+    if (job) {
+      job.phase = 'caches';
+      job.percent = PURGE_PHASE_WEIGHTS.caches[0] * 100;
+    }
     invalidateShareCache();
     try {
       await deleteKeysByPattern('folder_dirs_v2:*');
@@ -1493,6 +1569,7 @@ export class FastUpService {
       job.processed = job.total;
       job.status = 'done';
       job.phase = 'complete';
+      job.percent = 100;
       job.deletedCount = deletedCount;
       // Clean up job entry after a grace period so clients can read the final state
       setTimeout(() => FastUpService.purgeJobs.delete(safeId), 30_000).unref?.();

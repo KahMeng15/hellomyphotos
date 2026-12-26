@@ -4,10 +4,13 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # We use node:22-trixie-slim as the base image so we get a modern libheif (v1.19+) natively,
 # which is required to decode iOS 17 HEIC files.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN install -d /usr/share/postgres-common/pgdg \
+    && curl -sSL -o /usr/share/postgres-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgres-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
-        postgresql-client \
+        postgresql-client-18 \
         ffmpeg \
         libva-drm2 \
         libva2 \

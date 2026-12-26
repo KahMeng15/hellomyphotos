@@ -139,6 +139,13 @@ import { base } from '$lib/appBase';
     complete: 'Purge complete!'
   };
 
+  function purgeCounter(p: PurgeProgress): string {
+    if (p.phase === 'thumbnails' || p.phase === 'directory') {
+      return ` (${p.processed.toLocaleString()}/${p.total.toLocaleString()} files)`;
+    }
+    return '';
+  }
+
   function stopPurgePolling() {
     if (purgePollTimer) {
       clearInterval(purgePollTimer);
@@ -2178,10 +2185,7 @@ import { base } from '$lib/appBase';
       <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px;">
         <span class="text-sm" style="color: #cbd5e1;">{PURGE_PHASE_LABELS[purgeProgress.phase] || 'Working…'}</span>
         <span class="text-sm" style="color: #94a3b8; font-variant-numeric: tabular-nums;">
-          {purgeProgress.percent}%
-          {#if purgeProgress.total > 0 && purgeProgress.phase === 'thumbnails'}
-            &nbsp;({purgeProgress.processed}/{purgeProgress.total})
-          {/if}
+          {purgeProgress.percent}%{purgeCounter(purgeProgress)}
         </span>
       </div>
       <div role="progressbar" aria-valuenow={purgeProgress.percent} aria-valuemin={0} aria-valuemax={100}

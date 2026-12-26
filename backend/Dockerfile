@@ -44,9 +44,13 @@ FROM node:26-trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get upgrade -y zstd libzstd1 2>/dev/null || true \
+    && install -d /usr/share/postgres-common/pgdg \
+    && curl -sSL -o /usr/share/postgres-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgres-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
-        postgresql-client \
+        postgresql-client-18 \
         ffmpeg \
         libva-drm2 \
         libva2 \

@@ -74,19 +74,23 @@ import { base } from '$lib/appBase';
     }
   }
 
-  async function handleSaveCaesiumDefaults() {
+  function caesiumConfigPayload(): CaesiumConfig {
+    return {
+      enabled: defCaesiumEnabled,
+      mode: defCaesiumMode,
+      quality: defCaesiumQuality,
+      max_size: defCaesiumMaxSize,
+      width: defCaesiumWidth,
+      height: defCaesiumHeight,
+      keep_exif: defCaesiumKeepExif,
+      keep_dates: true
+    };
+  }
+
+  async function saveCaesiumDefaults() {
     savingCaesium = true;
     try {
-      const config: CaesiumConfig = {
-        enabled: defCaesiumEnabled,
-        mode: defCaesiumMode,
-        quality: defCaesiumQuality,
-        max_size: defCaesiumMaxSize,
-        width: defCaesiumWidth,
-        height: defCaesiumHeight,
-        keep_exif: defCaesiumKeepExif,
-        keep_dates: true
-      };
+      const config = caesiumConfigPayload();
       await updateCaesiumDefaultSettings(config);
       if (caesiumInfo) {
         caesiumInfo.defaultConfig = config;
@@ -275,7 +279,11 @@ import { base } from '$lib/appBase';
 
   async function saveSettings() {
     saving = true;
+    savingCaesium = true;
     try {
+      const [caesiumRes] = await Promise.allSettled([
+        saveCaesiumDefaults()
+      ]);
       const res = await fetch(`${API_BASE}/api/admin/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -298,11 +306,13 @@ import { base } from '$lib/appBase';
         })
       });
       if (res.ok) {
-        toast.success('Settings saved successfully!');
-      } else {
+        if (caesiumRes.status === 'fulfilled') {
+          toast.success('Settings saved successfully!');
+        }
       }
     } finally {
       saving = false;
+      savingCaesium = false;
     }
   }
 </script>
@@ -668,22 +678,12 @@ import { base } from '$lib/appBase';
                 <span>Preserve EXIF metadata & camera information</span>
               </label>
             </div>
-
-            <button
-              class="btn primary sm"
-              style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;"
-              onclick={handleSaveCaesiumDefaults}
-              disabled={savingCaesium}
-            >
-              <Save size={14} />
-              {savingCaesium ? 'Saving...' : 'Save Remembered Defaults'}
-            </button>
           {/if}
         </div>
       </div>
 
       <!-- Database Backup Card -->
-      <div class="card" style="grid-column: 1 / -1;">
+      <div class="card">
         <div class="card-header">
           <DatabaseBackup size={20} color="#60a5fa" />
           <div style="flex: 1;">
@@ -767,7 +767,7 @@ import { base } from '$lib/appBase';
               {:else}
                 <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 320px; overflow-y: auto;">
                   {#each backupList as b (b.tier + '/' + b.name)}
-                    <div style="display: flex; align-items: center; gap: 0.75rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 0.6rem 0.9rem;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 0.6rem 0.9rem; flex-wrap: wrap;">
                       <span style="font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 8px; border-radius: 4px; {b.tier === 'daily' ? 'background: rgba(59,130,246,0.15); color: #60a5fa;' : b.tier === 'weekly' ? 'background: rgba(168,85,247,0.15); color: #d8b4fe;' : 'background: rgba(16,185,129,0.15); color: #34d399;'}">
                         {b.tier}
                       </span>
@@ -801,7 +801,7 @@ import { base } from '$lib/appBase';
   h2 { font-size: 2rem; margin: 0 0 0.5rem 0; }
   p { color: #a1a1aa; margin: 0; }
 
-  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
 
   .card {
     background: rgba(20, 20, 25, 0.6);
@@ -810,6 +810,8 @@ import { base } from '$lib/appBase';
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
   }
   .card-header {
     padding: 1.5rem;
@@ -823,7 +825,8 @@ import { base } from '$lib/appBase';
   .text-purple { color: #a855f7; }
   .text-emerald { color: #10b981; }
 
-  .card-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
+  .card-body { padding: 1.5rem; display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+  .card-body input, .card-body select { max-width: 100%; }
 
   .form-group label { display: block; font-weight: 600; margin-bottom: 0.25rem; font-size: 0.95rem; }
   .help { color: #71717a; font-size: 0.8rem; margin: 0 0 0.5rem 0; }
