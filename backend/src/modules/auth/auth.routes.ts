@@ -18,6 +18,21 @@ const cookieDomain = (() => {
   return undefined;
 })();
 
+/**
+ * The cookie's domain attribute only makes sense when the browser is talking
+ * to the configured host. When the app is also reachable via another domain
+ * (ALLOWED_ORIGINS), a pinned domain would make the browser reject the cookie
+ * there — fall back to a host-only cookie instead.
+ */
+function effectiveCookieDomain(request: FastifyRequest): string | undefined {
+  if (!cookieDomain) return undefined;
+  try {
+    const referer = request.headers.referer || request.headers.origin;
+    if (referer && new URL(String(referer)).hostname === cookieDomain) return cookieDomain;
+  } catch {}
+  return undefined;
+}
+
 export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/login', async (request: FastifyRequest, reply: FastifyReply) => {
     const { email, password, 'cf-turnstile-response': turnstileToken } = request.body as any;
@@ -187,7 +202,7 @@ export async function authRoutes(fastify: FastifyInstance) {
     // Set cookie
     reply.setCookie('token', token, {
       path: '/',
-      domain: cookieDomain,
+      domain: effectiveCookieDomain(request),
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
@@ -209,7 +224,7 @@ export async function authRoutes(fastify: FastifyInstance) {
   fastify.post('/logout', async (request: FastifyRequest, reply: FastifyReply) => {
     reply.setCookie('token', '', {
       path: '/',
-      domain: cookieDomain,
+      domain: effectiveCookieDomain(request),
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
@@ -339,7 +354,7 @@ export async function authRoutes(fastify: FastifyInstance) {
 
     reply.setCookie('token', newToken, {
       path: '/',
-      domain: cookieDomain,
+      domain: effectiveCookieDomain(request),
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',

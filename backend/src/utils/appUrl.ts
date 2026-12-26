@@ -68,6 +68,23 @@ export const APP_HOSTNAME = () => getAppUrl().hostname;
 export const APP_BASE_PATH = () => getAppUrl().basePath;
 
 /**
+ * Extra origins the app should also work from, beyond PUBLIC_APP_URL.
+ * Comma-separated list of full origins, e.g.:
+ *   ALLOWED_ORIGINS=https://photos.kmeng.ddnsgeek.com,http://kmeng.undo.it
+ *
+ * These are accepted by the backend CORS check and (via the same var name,
+ * ALLOWED_HOSTS, for hostnames) by the Vite dev server. Empty/whitespace
+ * entries are ignored; duplicates with PUBLIC_APP_URL's origin are harmless.
+ */
+export function ALLOWED_ORIGINS(): string[] {
+  const raw = process.env.ALLOWED_ORIGINS || '';
+  return raw
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+/**
  * Build an absolute link within the app, e.g. appLink('/share/abc') ->
  * https://kmeng.ps.ai/photos/share/abc. When no public URL is configured
  * (empty legacy APP_DOMAIN), returns a root-relative path instead.

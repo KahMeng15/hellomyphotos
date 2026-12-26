@@ -55,8 +55,9 @@ app.addHook('onSend', async (request, reply) => {
 });
 
 // Enable CORS with strict origin validation to prevent arbitrary cross-origin credential theft
-import { APP_ORIGIN } from './utils/appUrl';
+import { APP_ORIGIN, ALLOWED_ORIGINS } from './utils/appUrl';
 const appDomain = APP_ORIGIN();
+const extraOrigins = new Set(ALLOWED_ORIGINS());
 app.register(cors, {
   origin: (origin, cb) => {
     // Allow non-browser requests or same-origin server-to-server requests
@@ -67,6 +68,9 @@ app.register(cors, {
         return cb(null, true);
       }
     }
+
+    // Additional domains the app is hosted on (ALLOWED_ORIGINS env var)
+    if (extraOrigins.has(origin)) return cb(null, true);
 
     if (process.env.NODE_ENV !== 'production') {
       // In development, allow localhost/127.0.0.1 on any port
