@@ -235,9 +235,12 @@ const SCHEMA_STATEMENTS = [
   )`,
 
   // ---- Default admin user (00-auth.sql) ----
+  // Seed only when NO admin/super_admin exists at all (fresh database).
+  // Once the default has been transferred to a real super admin and deleted,
+  // it must never regenerate on restart.
   `INSERT INTO users (email, name, password_hash, role)
-   VALUES ('admin@example.com', 'Admin', '$2b$10$6RA2zF7AVoZaXO/Wj126ROvtJnVNecG4dvJRW9Sinw1HHUV1SlWYa', 'admin')
-   ON CONFLICT (email) DO NOTHING`,
+   SELECT 'admin@example.com', 'Admin', '$2b$10$6RA2zF7AVoZaXO/Wj126ROvtJnVNecG4dvJRW9Sinw1HHUV1SlWYa', 'admin'
+   WHERE NOT EXISTS (SELECT 1 FROM users WHERE role IN ('admin', 'super_admin'))`,
 
   // ---- media_files column upgrades (older DBs) ----
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_1080p') THEN ALTER TABLE media_files ADD COLUMN has_1080p BOOLEAN DEFAULT false; END IF; END $$;`,
