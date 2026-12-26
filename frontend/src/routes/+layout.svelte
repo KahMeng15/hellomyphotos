@@ -337,6 +337,7 @@ import { base, appPath, routePath } from '$lib/appBase';
           <a href="{base}/timeline">Timeline</a>
           <a href="{base}/settings">Settings</a>
           {#if $currentUser?.role === 'admin' || $currentUser?.role === 'super_admin'}
+            <a href="{base}/fastup">FastUp</a>
             <a href="{base}/admin">Admin</a>
           {/if}
         {:else}
@@ -380,7 +381,7 @@ import { base, appPath, routePath } from '$lib/appBase';
       <MandatorySetupModal />
     {/if}
 
-    {#if routePath(page.url.pathname) !== '/' && routePath(page.url.pathname) !== '/login' && !routePath(page.url.pathname).startsWith('/admin') && !routePath(page.url.pathname).startsWith('/settings')}
+    {#if routePath(page.url.pathname) !== '/' && routePath(page.url.pathname) !== '/login' && !routePath(page.url.pathname).startsWith('/admin') && !routePath(page.url.pathname).startsWith('/fastup') && !routePath(page.url.pathname).startsWith('/settings')}
       {#key routePath(page.url.pathname)}
         <footer class="app-footer {routePath(page.url.pathname).startsWith('/folder') || routePath(page.url.pathname).startsWith('/share') ? 'animate-footer' : ''}">
           <p>

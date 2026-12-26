@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 import Camera from '@lucide/svelte/icons/camera';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import HardDrive from '@lucide/svelte/icons/hard-drive';
@@ -54,9 +53,13 @@ import { base } from '$lib/appBase';
     type FastUpNoticeSettings
   } from '$lib/api/fastup';
   import { API_BASE } from '$lib/api/media';
+  import { currentUser, loadAuthUser } from '$lib/stores/auth';
+  import { goto } from '$app/navigation';
 
   let activeTab = $state<'pairing' | 'stats' | 'reconcile' | 'notice'>('pairing');
   let loading = $state(true);
+  let accessChecked = $state(false);
+  let isAdmin = $state(false);
   let pollTimer: ReturnType<typeof setInterval> | null = null;
 
   // Pairing Tab State
@@ -736,9 +739,18 @@ import { base } from '$lib/appBase';
   }
 
   onMount(() => {
-    loadInitialData();
-    pollTimer = setInterval(pollVisibleData, 8000);
-    document.addEventListener('visibilitychange', pollVisibleData);
+    (async () => {
+      const user = $currentUser ?? await loadAuthUser();
+      if (!user || (user.role !== 'admin' && user.role !== 'super_admin')) {
+        goto(`${base}/folder`);
+        return;
+      }
+      isAdmin = true;
+      accessChecked = true;
+      loadInitialData();
+      pollTimer = setInterval(pollVisibleData, 8000);
+      document.addEventListener('visibilitychange', pollVisibleData);
+    })();
   });
 
   onDestroy(() => {
@@ -749,19 +761,11 @@ import { base } from '$lib/appBase';
   });
 </script>
 
+{#if accessChecked}
 <div class="admin-container">
   <!-- HelloMyPhotos Standard Admin Header -->
   <div class="header">
     <div style="display: flex; align-items: center; gap: 16px;">
-      <a 
-        href="{base}/admin" 
-        title="Back to Admin Dashboard" 
-        style="display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; color: rgba(255,255,255,0.4); text-decoration: none; transition: color 0.2s, transform 0.2s;" 
-        onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }} 
-        onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}
-      >
-        <ChevronLeft size={28} strokeWidth={2.5} />
-      </a>
       <div>
         <h2>FastUp Live Ingest & Staging</h2>
         <p>Photographer OTP pairing, storage metrics, EXIF reconciliation, and staging volume lifecycle.</p>
@@ -2151,6 +2155,7 @@ import { base } from '$lib/appBase';
     </button>
   </div>
 </Modal>
+{/if}
 
 <style>
   .admin-container {

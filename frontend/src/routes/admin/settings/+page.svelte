@@ -389,36 +389,6 @@ import { base } from '$lib/appBase';
           </div>
         </div>
       </div>
-
-      <!-- Auth Security -->
-      <div class="card">
-        <div class="card-header">
-          <ShieldCheck size={20} class="text-purple" />
-          <h3>Authentication Security</h3>
-        </div>
-        <div class="card-body">
-          <div class="form-group">
-            <label>Max Login Tries Before Timeout</label>
-            <p class="help">Number of failed login attempts allowed before the IP is temporarily blocked.</p>
-            <input type="number" bind:value={settings.authMaxLoginTries} step="1" min="1" />
-          </div>
-          
-          <div class="form-group">
-            <label>Timeout Duration (Minutes)</label>
-            <p class="help">How long the IP address is blocked after exceeding max tries.</p>
-            <input type="number" bind:value={settings.authTimeoutMinutes} step="1" min="1" />
-          </div>
-          
-          <div class="form-group" style="display: flex; align-items: center; gap: 12px; margin-top: 0.5rem;">
-            <input type="checkbox" bind:checked={settings.authDoubleTimeout} id="authDoubleTimeout" style="width: auto; margin: 0; cursor: pointer;" />
-            <div style="display: flex; flex-direction: column;">
-              <label for="authDoubleTimeout" style="margin: 0; cursor: pointer;">Double Timeout Duration Automatically</label>
-              <p class="help" style="margin: 0;">Industry standard: each subsequent block doubles the timeout duration for repeat offenders.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Default View & Sort -->
       <div class="card">
         <div class="card-header">
@@ -490,6 +460,34 @@ import { base } from '$lib/appBase';
         </div>
       </div>
 
+      <!-- Auth Security -->
+      <div class="card">
+        <div class="card-header">
+          <ShieldCheck size={20} class="text-purple" />
+          <h3>Authentication Security</h3>
+        </div>
+        <div class="card-body">
+          <div class="form-group">
+            <label>Max Login Tries Before Timeout</label>
+            <p class="help">Number of failed login attempts allowed before the IP is temporarily blocked.</p>
+            <input type="number" bind:value={settings.authMaxLoginTries} step="1" min="1" />
+          </div>
+          
+          <div class="form-group">
+            <label>Timeout Duration (Minutes)</label>
+            <p class="help">How long the IP address is blocked after exceeding max tries.</p>
+            <input type="number" bind:value={settings.authTimeoutMinutes} step="1" min="1" />
+          </div>
+          
+          <div class="form-group" style="display: flex; align-items: center; gap: 12px; margin-top: 0.5rem;">
+            <input type="checkbox" bind:checked={settings.authDoubleTimeout} id="authDoubleTimeout" style="width: auto; margin: 0; cursor: pointer;" />
+            <div style="display: flex; flex-direction: column;">
+              <label for="authDoubleTimeout" style="margin: 0; cursor: pointer;">Double Timeout Duration Automatically</label>
+              <p class="help" style="margin: 0;">Industry standard: each subsequent block doubles the timeout duration for repeat offenders.</p>
+            </div>
+          </div>
+        </div>
+      </div>
       <!-- Google Drive Cloud Sync -->
       <div class="card">
         <div class="card-header" style="justify-content: space-between;">
@@ -713,38 +711,48 @@ import { base } from '$lib/appBase';
           {#if loadingBackups}
             <div style="padding: 1rem; text-align: center; color: #71717a;">Loading backups...</div>
           {:else}
-            <!-- Schedule & retention -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; align-items: end;">
-              <div class="form-group" style="margin: 0;">
-                <label>Backups</label>
-                <select bind:value={backupSettings.enabled} onchange={(e) => backupSettings.enabled = (e.currentTarget as HTMLSelectElement).value === 'true'}>
-                  <option value="true">Enabled</option>
-                  <option value="false">Disabled</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin: 0;">
-                <label>Run Daily At (UTC-ish server time)</label>
-                <div style="display: flex; gap: 6px; align-items: center;">
-                  <input type="number" min="0" max="23" bind:value={backupSettings.schedule.hour} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
-                  <span style="color: #71717a;">:</span>
-                  <input type="number" min="0" max="59" bind:value={backupSettings.schedule.minute} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
+            <!-- Schedule -->
+            <div style="margin-bottom: 1rem;">
+              <h4 style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">Schedule</h4>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; align-items: end;">
+                <div class="form-group" style="margin: 0;">
+                  <label>Backups</label>
+                  <select value={String(backupSettings.enabled)} onchange={(e) => backupSettings.enabled = (e.currentTarget as HTMLSelectElement).value === 'true'}>
+                    <option value="true">Enabled</option>
+                    <option value="false">Disabled</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin: 0;">
+                  <label>Run Daily At</label>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <input type="number" min="0" max="23" bind:value={backupSettings.schedule.hour} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
+                    <span style="color: #71717a;">:</span>
+                    <input type="number" min="0" max="59" bind:value={backupSettings.schedule.minute} style="width: 70px;" disabled={backupSettings.schedule.type === 'off'} />
+                  </div>
                 </div>
               </div>
-              <div class="form-group" style="margin: 0;">
-                <label>Keep Days</label>
-                <input type="number" min="0" bind:value={backupSettings.keepDays} />
+            </div>
+
+            <!-- Retention -->
+            <div style="margin-bottom: 1rem;">
+              <h4 style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">Retention</h4>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; align-items: end;">
+                <div class="form-group" style="margin: 0;">
+                  <label>Keep Days</label>
+                  <input type="number" min="0" bind:value={backupSettings.keepDays} />
+                </div>
+                <div class="form-group" style="margin: 0;">
+                  <label>Keep Weeks</label>
+                  <input type="number" min="0" bind:value={backupSettings.keepWeeks} />
+                </div>
+                <div class="form-group" style="margin: 0;">
+                  <label>Keep Months</label>
+                  <input type="number" min="0" bind:value={backupSettings.keepMonths} />
+                </div>
+                <button class="btn secondary sm" style="height: 42px;" onclick={saveBackupSettings} disabled={savingBackups}>
+                  <Save size={14} /> {savingBackups ? 'Saving...' : 'Save Backup Settings'}
+                </button>
               </div>
-              <div class="form-group" style="margin: 0;">
-                <label>Keep Weeks</label>
-                <input type="number" min="0" bind:value={backupSettings.keepWeeks} />
-              </div>
-              <div class="form-group" style="margin: 0;">
-                <label>Keep Months</label>
-                <input type="number" min="0" bind:value={backupSettings.keepMonths} />
-              </div>
-              <button class="btn secondary sm" style="height: 42px;" onclick={saveBackupSettings} disabled={savingBackups}>
-                <Save size={14} /> {savingBackups ? 'Saving...' : 'Save Backup Settings'}
-              </button>
             </div>
 
             <hr class="card-divider" />

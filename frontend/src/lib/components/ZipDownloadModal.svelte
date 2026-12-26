@@ -14,6 +14,7 @@ import Download from '@lucide/svelte/icons/download';
     personId = '',
     shareToken = '',
     autoStart = false,
+    onlyFavorites = false,
     onclose
   }: {
     show: boolean;
@@ -22,6 +23,7 @@ import Download from '@lucide/svelte/icons/download';
     personId?: string;
     shareToken?: string;
     autoStart?: boolean;
+    onlyFavorites?: boolean;
     onclose?: () => void;
   } = $props();
 
@@ -99,7 +101,7 @@ import Download from '@lucide/svelte/icons/download';
     isDownloadingAll = false;
 
     try {
-      const res = await prepareFolderZip(folderPath, shareToken, chosenSize, personId);
+      const res = await prepareFolderZip(folderPath, shareToken, chosenSize, personId, onlyFavorites);
       currentJobId = res.jobId;
       totalFiles = res.totalFiles || 0;
       totalParts = res.totalParts || 1;

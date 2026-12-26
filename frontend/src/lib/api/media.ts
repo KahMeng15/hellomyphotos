@@ -250,12 +250,13 @@ export async function prepareFolderZip(
   folderPath: string, 
   token?: string,
   partSize?: 'single' | '2gb' | '4gb' | '8gb',
-  personId?: string
+  personId?: string,
+  onlyFavorites?: boolean
 ): Promise<{ jobId: string; totalFiles: number; totalParts: number; partSize: string; reused?: boolean }> {
   const res = await fetch(`${API_BASE}/api/zip/prepare`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ folderPath, shareToken: token, partSize, personId }),
+    body: JSON.stringify({ folderPath, shareToken: token, partSize, personId, onlyFavorites }),
     credentials: 'include'
   });
   if (!res.ok) {

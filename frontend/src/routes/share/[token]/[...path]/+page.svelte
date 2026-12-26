@@ -619,15 +619,25 @@ import { base, appPath } from '$lib/appBase';
     }
   }
 
-  function getShareDirHref(dir: any) {
-    if (dir.path_from_share !== undefined) {
-      return dir.path_from_share ? appPath(`/share/${page.params.token}/${encodePath(dir.path_from_share)}`) : appPath(`/share/${page.params.token}`);
+  function withFavoritesParam(href: string): string {
+    if (showOnlyFavorites && canFilterFavorites) {
+      return href + (href.includes('?') ? '&' : '?') + 'favorites=true';
     }
-    const current = data.folderPath ? `${data.folderPath}/${dir.name}` : dir.name;
-    const rel = (data.baseFolderPath && current.startsWith(data.baseFolderPath + '/')) 
-      ? current.slice(data.baseFolderPath.length + 1) 
-      : (current === data.baseFolderPath ? '' : current);
-    return rel ? appPath(`/share/${page.params.token}/${encodePath(rel)}`) : appPath(`/share/${page.params.token}`);
+    return href;
+  }
+
+  function getShareDirHref(dir: any) {
+    let href: string;
+    if (dir.path_from_share !== undefined) {
+      href = dir.path_from_share ? appPath(`/share/${page.params.token}/${encodePath(dir.path_from_share)}`) : appPath(`/share/${page.params.token}`);
+    } else {
+      const current = data.folderPath ? `${data.folderPath}/${dir.name}` : dir.name;
+      const rel = (data.baseFolderPath && current.startsWith(data.baseFolderPath + '/'))
+        ? current.slice(data.baseFolderPath.length + 1)
+        : (current === data.baseFolderPath ? '' : current);
+      href = rel ? appPath(`/share/${page.params.token}/${encodePath(rel)}`) : appPath(`/share/${page.params.token}`);
+    }
+    return withFavoritesParam(href);
   }
   
   let selectedMediaIndex: number | null = $state(null);
@@ -1335,8 +1345,8 @@ import { base, appPath } from '$lib/appBase';
     {@const parts = data.folderPath.split('/')}
     {@const parentPath = parts.slice(0, -1).join('/')}
     {@const isParentBase = parentPath === data.baseFolderPath}
-    {@const targetUrl = isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`)}
-    <a href={targetUrl} 
+    {@const targetUrl = withFavoritesParam(isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`))}
+    <a href={targetUrl}
        style="position: absolute; top: 24px; left: 24px; z-index: 20; color: rgba(255,255,255,0.4); text-decoration: none; display: flex; align-items: center; justify-content: center; padding: 0; margin: 0; line-height: 0; transition: color 0.2s, transform 0.2s;"
        onmouseover={(e) => { e.currentTarget.style.color = 'white'; e.currentTarget.style.transform = 'scale(1.1)'; }}
        onmouseout={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.4)'; e.currentTarget.style.transform = 'scale(1)'; }}
@@ -1397,9 +1407,9 @@ import { base, appPath } from '$lib/appBase';
           {@const parts = data.folderPath.split('/')}
           {@const parentPath = parts.slice(0, -1).join('/')}
           {@const isParentBase = parentPath === data.baseFolderPath}
-          {@const targetUrl = isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`)}
-          <a href={targetUrl} 
-             class="icon-btn mobile-only-back" 
+          {@const targetUrl = withFavoritesParam(isParentBase ? appPath(`/share/${page.params.token}`) : appPath(`/share/${page.params.token}/${parentPath.substring(data.baseFolderPath.length + 1)}`))}
+          <a href={targetUrl}
+             class="icon-btn mobile-only-back"
              style="opacity: {scrollProgress === 1 ? 1 : 0}; width: {scrollProgress === 1 ? '30px' : '0'}; padding: {scrollProgress === 1 ? '4px' : '0'}; margin-right: {scrollProgress === 1 ? '0' : '-8px'}; overflow: hidden; transition: width 0.2s, opacity 0.2s, margin 0.2s, padding 0.2s; pointer-events: {scrollProgress === 1 ? 'auto' : 'none'}; display: flex; align-items: center; justify-content: center; box-sizing: border-box;" 
              title="Go to parent folder (Backspace)">
             <ChevronLeft size={20} />
@@ -1820,8 +1830,9 @@ import { base, appPath } from '$lib/appBase';
 <ZipDownloadModalComp 
   bind:show={showZipProgressModal} 
   folderPath={zipTargetFolderPath} 
-  folderName={zipTargetFolderName} 
-  shareToken={data.token} 
+  folderName={zipTargetFolderName}
+  shareToken={data.token}
+  onlyFavorites={showOnlyFavorites}
   autoStart={true}
 />
 {/if}

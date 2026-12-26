@@ -59,10 +59,12 @@ function clamp(n: number, min: number, max: number): number {
 }
 
 export async function setLastBackupAt(): Promise<void> {
+  // value is a jsonb column, so the timestamp must be encoded as a JSON string
+  const iso = JSON.stringify(new Date().toISOString());
   await query(
-    `INSERT INTO admin_settings (key, value) VALUES ('backup_last_run_at', $1)
-     ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()`,
-    [new Date().toISOString()]
+    `INSERT INTO admin_settings (key, value) VALUES ('backup_last_run_at', $1::jsonb)
+     ON CONFLICT (key) DO UPDATE SET value = $1::jsonb, updated_at = NOW()`,
+    [iso]
   );
 }
 

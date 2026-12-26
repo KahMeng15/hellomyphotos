@@ -2211,6 +2211,7 @@ import { base, appPath } from '$lib/appBase';
   folderPath={zipTargetFolderPath} 
   folderName={zipTargetFolderName} 
   autoStart={zipAutoStart}
+  onlyFavorites={showOnlyFavorites}
 />
 
 <Modal bind:show={showShareModal} id="share-settings" title="Share Settings">

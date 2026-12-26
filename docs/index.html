@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script>document.documentElement.classList.add('js');</script>
 <style>
   @font-face {
     font-family: 'Cabinet Grotesk';
@@ -84,10 +85,8 @@
   .section { padding: 120px 0; }
   .section-head { max-width: 640px; margin-bottom: 64px; }
   .eyebrow {
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
     color: var(--blue-soft);
     margin-bottom: 20px;
   }
@@ -131,11 +130,11 @@
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
-    transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    transition: background 0.2s ease, border-color 0.2s ease;
   }
-  .btn:hover { background: #cccccc; border-color: #cccccc; transform: translateY(-1px); }
+  .btn:hover { background: #cccccc; border-color: #cccccc; }
   .btn-outline { background: transparent; color: var(--text); border-color: var(--glass-border); }
-  .btn-outline:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--text); transform: translateY(-1px); }
+  .btn-outline:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--text); }
   .btn-sm { padding: 8px 16px; font-size: 0.85rem; }
 
   /* ---------- hero ---------- */
@@ -153,14 +152,11 @@
     color: var(--muted-2);
     margin-bottom: 36px;
   }
-  .hero-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue-soft); animation: pulse 2.4s ease infinite; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
   .hero h1 {
     font-size: clamp(3rem, 8.5vw, 5.6rem);
     font-weight: 700;
     margin-bottom: 28px;
   }
-  .hero h1 .accent { color: var(--blue-soft); }
   .hero p.lede { font-size: clamp(1.05rem, 2vw, 1.3rem); color: var(--muted-2); max-width: 620px; margin: 0 auto 44px; }
   .hero-ctas { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-bottom: 96px; }
 
@@ -204,16 +200,7 @@
     padding: 36px 28px;
     transition: border-color 0.25s ease, transform 0.25s ease, background 0.25s ease;
   }
-  .feature:hover { border-color: var(--glass-border); background: rgba(255, 255, 255, 0.05); transform: translateY(-3px); }
-  .feature .num {
-    font-family: 'Cabinet Grotesk', sans-serif;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--blue-soft);
-    letter-spacing: 0.15em;
-    margin-bottom: 40px;
-    display: block;
-  }
+  .feature:hover { border-color: var(--glass-border); background: rgba(255, 255, 255, 0.05); }
   .feature h3 { font-size: 1.3rem; font-weight: 600; margin-bottom: 12px; }
   .feature p { color: var(--muted-2); font-size: 0.95rem; }
   .feature .ico { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--glass-border); margin-bottom: 24px; color: var(--blue-soft); }
@@ -258,7 +245,7 @@
     padding: 24px 26px;
     transition: border-color 0.25s ease, transform 0.25s ease;
   }
-  .stack:hover { border-color: var(--glass-border); transform: translateY(-2px); }
+  .stack:hover { border-color: var(--glass-border); background: rgba(255, 255, 255, 0.05); }
   .stack .logo { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .stack .logo img { width: 100%; height: 100%; object-fit: contain; filter: brightness(0) invert(1); }
   .stack .logo svg { width: 100%; height: 100%; }
@@ -323,11 +310,22 @@
   .footer-links a:hover { color: #fff; }
 
   /* ---------- reveal animation ---------- */
-  .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
-  .reveal.in { opacity: 1; transform: none; }
+  html.js .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+  html.js .reveal.in { opacity: 1; transform: none; }
   .hero-stagger { animation: rise 0.8s var(--ease) both; }
   @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
   .d1 { animation-delay: 0.05s; } .d2 { animation-delay: 0.15s; } .d3 { animation-delay: 0.28s; } .d4 { animation-delay: 0.42s; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html.js .reveal { opacity: 1; transform: none; transition: none; }
+    .hero-stagger { animation: none; }
+    .btn, .btn-outline, .feature, .stack { transform: none !important; transition-property: background, border-color, color; }
+  }
+
+  a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--blue-soft);
+    outline-offset: 2px;
+  }
 
   @media (max-width: 900px) {
     .features-grid, .stack-grid { grid-template-columns: repeat(2, 1fr); }
@@ -364,8 +362,8 @@
   <section class="hero">
     <div class="hero-glow"></div>
     <div class="wrap hero-inner">
-      <div class="hero-badge hero-stagger d1"><span class="dot"></span>Self-hosted · Directory-first · Open source</div>
-      <h1 class="hero-stagger d2">Your photos.<br />Your folders.<span class="accent"> Zero lock-in.</span></h1>
+      <div class="hero-badge hero-stagger d1">Self-hosted · Directory-first · Open source</div>
+      <h1 class="hero-stagger d2">Your photos.<br />Your folders.<br />Zero lock-in.</h1>
       <p class="lede hero-stagger d3">hellomyphotos is a fast, self-hosted photo gallery that reads straight from your existing disk folders. It never moves, duplicates, or rewrites your originals.</p>
       <div class="hero-ctas hero-stagger d4">
         <a class="btn" href="#quickstart">Get started</a>
@@ -396,7 +394,6 @@
       <div class="features-grid">
 
         <div class="feature reveal">
-          <span class="num">01</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/></svg>
           </div>
@@ -405,7 +402,6 @@
         </div>
 
         <div class="feature reveal">
-          <span class="num">02</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>
           </div>
@@ -414,7 +410,6 @@
         </div>
 
         <div class="feature reveal">
-          <span class="num">03</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 21a6.5 6.5 0 0 1 13 0"/><path d="M16 3.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.5a3.5 3.5 0 0 1 3 6.5"/></svg>
           </div>
@@ -423,7 +418,6 @@
         </div>
 
         <div class="feature reveal">
-          <span class="num">04</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3l2-2h6l2 2h3a2 2 0 0 1 2 2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
           </div>
@@ -432,7 +426,6 @@
         </div>
 
         <div class="feature reveal">
-          <span class="num">05</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
           </div>
@@ -441,7 +434,6 @@
         </div>
 
         <div class="feature reveal">
-          <span class="num">06</span>
           <div class="ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
           </div>
@@ -459,7 +451,7 @@
       <div class="dir-band reveal">
         <div>
           <div class="eyebrow">How it works</div>
-          <h2>Your folder tree <em style="font-style:normal;color:var(--blue-soft);">is</em> the gallery.</h2>
+          <h2>Your folder tree is the gallery.</h2>
           <p>Point hellomyphotos at any directory and it indexes what's there, scanning for new files on demand. No import step, no migration, no reorganization.</p>
           <ul>
             <li>Drop new files in via FTP, SMB, or a sync tool and they appear automatically</li>

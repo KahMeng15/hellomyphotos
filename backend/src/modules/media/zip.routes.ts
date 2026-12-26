@@ -51,6 +51,7 @@ interface ZipJob {
   deleteTimer?: NodeJS.Timeout;
   shareToken?: string;
   watermark?: string;
+  onlyFavorites?: boolean;
   contentFingerprint?: string;
 }
 
@@ -146,6 +147,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
     const shareToken = body.shareToken || queryParams.shareToken;
     const watermark = body.watermark || queryParams.watermark;
     const partSize = (body.partSize || queryParams.partSize || 'single') as 'single' | '2gb' | '4gb' | '8gb';
+    const onlyFavorites = body.onlyFavorites === true || body.onlyFavorites === 'true' || queryParams.onlyFavorites === 'true' || queryParams.onlyFavorites === true;
 
     if (shareToken && !(request.query as any)?.shareToken) {
       (request.query as any).shareToken = shareToken;
@@ -184,7 +186,8 @@ export async function zipRoutes(fastify: FastifyInstance) {
     let result;
     let personName = '';
     const shareRecord = shareToken ? await getCachedShare(shareToken) : null;
-    const onlyFavsCondition = shareRecord?.only_favorites ? ' AND m.is_favorite = true' : '';
+    const effectiveOnlyFavorites = onlyFavorites || Boolean(shareRecord?.only_favorites);
+    const onlyFavsCondition = effectiveOnlyFavorites ? ' AND m.is_favorite = true' : '';
 
     if (personId) {
       const pRes = await query(`SELECT name FROM people WHERE id = $1`, [personId]);
@@ -274,6 +277,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
     hash.update(`partSize:${partSize}\n`);
     hash.update(`personId:${personId || ''}\n`);
     hash.update(`folderPath:${folderPath || ''}\n`);
+    hash.update(`onlyFavorites:${effectiveOnlyFavorites ? '1' : '0'}\n`);
     for (const file of existingFiles) {
       hash.update(`${file.folderPath}/${file.fileName}:${file.sizeBytes}:${file.mtimeMs}\n`);
     }
@@ -281,7 +285,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
 
     // Smart check: Reuse existing temporary zip parts if content & part size haven't changed
     for (const [id, existingJob] of zipJobs.entries()) {
-      if (existingJob.folderPath === folderPath && existingJob.personId === personId && existingJob.watermark === watermark) {
+      if (existingJob.folderPath === folderPath && existingJob.personId === personId && existingJob.watermark === watermark && Boolean(existingJob.onlyFavorites) === effectiveOnlyFavorites) {
         if (existingJob.contentFingerprint === currentFingerprint) {
           const allPartsExist = existingJob.parts && existingJob.parts.length > 0 &&
             existingJob.parts.every(p => fs.existsSync(p.filePath));
@@ -383,6 +387,7 @@ export async function zipRoutes(fastify: FastifyInstance) {
       createdAt: Date.now(),
       shareToken,
       watermark,
+      onlyFavorites: effectiveOnlyFavorites,
       contentFingerprint: currentFingerprint
     };
 
