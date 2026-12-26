@@ -32,6 +32,13 @@ jobs:
           - service: backend
             context: ./backend
             dockerfile: ./backend/Dockerfile
+          # Dedicated variant hard-coded to the /photos sub-path deployment
+          # (kmeng.undo.it). Built with a base-path-only PUBLIC_APP_URL so the
+          # SvelteKit base is baked in; separate tags keep it from ever being
+          # pulled over the root-deployed `frontend` image by compose pull.
+          - service: frontend-photos
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,6 +70,8 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
             type=raw,value=latest,enable={{is_default_branch}}
+            # Extra tag for variant builds (e.g. frontend-photos → :photos)
+            type=raw,value=photos,enable=${{ matrix.service == 'frontend-photos' }}
 
       - name: Build and push image
         uses: docker/build-push-action@v6
@@ -76,5 +85,6 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
           build-args: |
-            VITE_API_URL=${{ vars.VITE_API_URL || '' }}
-            PUBLIC_APP_URL=${{ vars.PUBLIC_APP_URL || vars.PUBLIC_APP_DOMAIN || 'http://localhost:8000' }}
+            VITE_API_URL=${{ matrix.service == 'frontend-photos' && '' || (vars.VITE_API_URL || '') }}
+            PUBLIC_APP_URL=${{ matrix.service == 'frontend-photos' && 'https://kmeng.undo.it/photos' || (vars.PUBLIC_APP_URL || vars.PUBLIC_APP_DOMAIN || 'http://localhost:8000') }}
+            BUILD_TAGS_EXTRA=${{ matrix.service == 'frontend-photos' && 'photos' || '' }}

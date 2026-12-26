@@ -68,7 +68,12 @@ export default defineConfig(({ mode }) => {
 					// See https://svelte.dev/docs/kit/adapters for more information about adapters.
 					adapter: adapter(),
 					paths: {
-						base: appBasePath
+						base: appBasePath,
+						// Emit absolute asset URLs (/photos/_app/...) rather than
+						// relative (./_app/...): relative URLs resolved against a
+						// base-path URL without a trailing slash drop the prefix,
+						// so assets 502 behind a proxy that only routes /photos.
+						relative: false
 					}
 				},
 				{
@@ -85,7 +90,8 @@ export default defineConfig(({ mode }) => {
 						name: 'hellomyphotos',
 						short_name: 'hellomyphotos',
 						description: 'Your beautiful photo gallery',
-						theme_color: '#ffffff'
+						theme_color: '#000000',
+						background_color: '#000000'
 					}
 				}
 			)
