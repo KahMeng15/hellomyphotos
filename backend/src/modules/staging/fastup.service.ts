@@ -267,6 +267,26 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+/**
+ * Cache-tail helper shared by purge/relink/toggle. A wedged Redis socket (e.g.
+ * after a Redis restart with connections predating it) can leave these awaits
+ * pending indefinitely; a try/catch does not protect against a hang. Race with
+ * a timeout and treat failure/timeout as non-fatal — cache staleness self-heals
+ * via TTL.
+ */
+async function invalidateFastUpCaches(context: string): Promise<void> {
+  invalidateShareCache();
+  try {
+    await withTimeout(Promise.all([
+      deleteKeysByPattern('folder_dirs_v2:*'),
+      deleteKeysByPattern('share:dirs:*'),
+      redis.del('cache:staging:folders')
+    ]), 5_000, 'Cache invalidation');
+  } catch (err: any) {
+    console.warn(`[FastUpService] ${context} cache invalidation failed/timed out (non-fatal): ${err?.message || err}`);
+  }
+}
+
 // Weights of each phase as a share of the whole purge job.
 // Thumbnails: the bulk of files, reported per file.
 // Database DELETE + recursive directory removal: the actually slow parts, so they
@@ -1307,12 +1327,7 @@ export class FastUpService {
     `, [src, tgt, `staging/${src}`]);
 
     // 3. Clear directory and share caches
-    invalidateShareCache();
-    try {
-      await deleteKeysByPattern('folder_dirs_v2:*');
-      await deleteKeysByPattern('share:dirs:*');
-      await redis.del('cache:staging:folders');
-    } catch {}
+    await invalidateFastUpCaches('Relink');
 
     // Covers were adopted into the target folder — clear its cached OG images
     try {
@@ -1380,12 +1395,7 @@ export class FastUpService {
     `, [safeId, hide, `${safeId}/%`]);
 
     // Clear caches
-    invalidateShareCache();
-    try {
-      await deleteKeysByPattern('folder_dirs_v2:*');
-      await deleteKeysByPattern('share:dirs:*');
-      await redis.del('cache:staging:folders');
-    } catch {}
+    await invalidateFastUpCaches('Hide-staging toggle');
 
     return {
       sessionId: safeId,
@@ -1690,20 +1700,7 @@ export class FastUpService {
       job.phase = 'caches';
       job.percent = PURGE_PHASE_WEIGHTS.caches[0] * 100;
     }
-    invalidateShareCache();
-    // The Redis tail must never hang the job (a wedged socket after a Redis
-    // restart can leave these awaits pending indefinitely). Race with a
-    // timeout and treat failure/timeout as non-fatal — cache staleness
-    // self-heals via TTL.
-    try {
-      await withTimeout(Promise.all([
-        deleteKeysByPattern('folder_dirs_v2:*'),
-        deleteKeysByPattern('share:dirs:*'),
-        redis.del('cache:staging:folders')
-      ]), 5_000, 'Cache invalidation');
-    } catch (err: any) {
-      console.warn(`[FastUpService] Purge cache invalidation for ${safeId} failed/timed out (non-fatal): ${err?.message || err}`);
-    }
+    await invalidateFastUpCaches(`Purge ${safeId}`);
 
     if (job) {
       job.processed = job.total;
@@ -1719,5 +1716,82 @@ export class FastUpService {
       deletedCount,
       sessionId: safeId
     };
+  }
+
+  /**
+   * §2.6 Orphaned-cache sweep: deletes files in the thumbnail/preview cache
+   * dirs whose `${mediaId}.webp` base has no matching media_files.id (purges
+   * interrupted between the cache-unlink phase and the row DELETE orphan them;
+   * watermark previews use the `{mediaId}_*.webp` naming convention).
+   * Returns per-directory counts of deleted and kept files.
+   */
+  static async sweepOrphanedCache(opts?: { dryRun?: boolean }): Promise<{
+    dryRun: boolean;
+    dirs: Array<{ dir: string; orphans: number; scanned: number; error?: string }>;
+    totalOrphans: number;
+  }> {
+    const dryRun = opts?.dryRun === true;
+    const dirs = ['1080p', '480p', 'watermark_previews'];
+    const results: Array<{ dir: string; orphans: number; scanned: number; error?: string }> = [];
+    let totalOrphans = 0;
+
+    for (const dirName of dirs) {
+      const dirPath = path.join(CACHE_ROOT, dirName);
+      const entry: { dir: string; orphans: number; scanned: number; error?: string } = {
+        dir: dirName, orphans: 0, scanned: 0
+      };
+      try {
+        if (!fs.existsSync(dirPath)) {
+          results.push(entry);
+          continue;
+        }
+        // Batched id existence checks: collect candidate ids, then check them in chunks.
+        const candidates = new Set<string>();
+        const files = await fs.promises.readdir(dirPath);
+        entry.scanned = files.length;
+        for (const f of files) {
+          let mediaId: string | null = null;
+          if (dirName === 'watermark_previews') {
+            const sepIdx = f.indexOf('_');
+            if (sepIdx > 0 && f.toLowerCase().endsWith('.webp')) mediaId = f.slice(0, sepIdx);
+          } else {
+            if (f.toLowerCase().endsWith('.webp')) mediaId = f.slice(0, -'.webp'.length);
+          }
+          if (mediaId && /^[0-9]+$/.test(mediaId)) candidates.add(mediaId);
+        }
+
+        const ids = Array.from(candidates);
+        const existing = new Set<string>();
+        const CHUNK = 10_000;
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const chunk = ids.slice(i, i + CHUNK);
+          const res = await query(`SELECT id FROM media_files WHERE id = ANY($1::bigint[])`, [chunk]);
+          for (const row of res.rows) existing.add(String(row.id));
+        }
+
+        for (const f of files) {
+          let mediaId: string | null = null;
+          if (dirName === 'watermark_previews') {
+            const sepIdx = f.indexOf('_');
+            if (sepIdx > 0 && f.toLowerCase().endsWith('.webp')) mediaId = f.slice(0, sepIdx);
+          } else {
+            if (f.toLowerCase().endsWith('.webp')) mediaId = f.slice(0, -'.webp'.length);
+          }
+          if (!mediaId || !/^[0-9]+$/.test(mediaId)) continue; // skip non-conforming names
+          if (existing.has(mediaId)) continue;
+          entry.orphans++;
+          if (!dryRun) {
+            await fs.promises.unlink(path.join(dirPath, f)).catch(() => {});
+          }
+        }
+        totalOrphans += entry.orphans;
+      } catch (err: any) {
+        entry.error = err?.message || String(err);
+      }
+      results.push(entry);
+    }
+
+    console.log(`[FastUpService] Orphan cache sweep${dryRun ? ' (dry-run)' : ''}: ${totalOrphans} orphan(s) across ${dirs.length} dirs`);
+    return { dryRun, dirs: results, totalOrphans };
   }
 }

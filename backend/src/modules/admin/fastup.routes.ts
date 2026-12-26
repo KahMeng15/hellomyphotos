@@ -415,6 +415,21 @@ export async function fastupRoutes(fastify: FastifyInstance) {
     });
 
     /**
+     * POST /api/admin/fastup/cache/sweep-orphans
+     * Sweeps orphaned thumbnail/preview cache files (files whose media id no
+     * longer exists — usually from a purge interrupted by a backend restart).
+     * Pass { dryRun: true } to count without deleting.
+     */
+    adminScope.post<{ Body: { dryRun?: boolean } }>('/api/admin/fastup/cache/sweep-orphans', async (request, reply) => {
+      try {
+        const res = await FastUpService.sweepOrphanedCache({ dryRun: request.body?.dryRun === true });
+        return reply.send(res);
+      } catch (err: any) {
+        return reply.status(500).send({ error: err.message });
+      }
+    });
+
+    /**
      * GET /api/admin/fastup/notice
      * Get live staging disclaimer notice configuration.
      */
