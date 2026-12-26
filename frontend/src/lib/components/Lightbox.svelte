@@ -1560,11 +1560,12 @@ import { buildShareUrl } from '$lib/utils/shareUtils';
     position: absolute;
     top: 50px;
     right: 0;
-    background: #1e293b;
-    border: 1px solid rgba(255,255,255,0.1);
+    background: #000;
+    border: 1px solid rgba(255,255,255,0.15);
     border-radius: 8px;
     overflow: hidden;
     min-width: 180px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
   }
 
   .dropdown-menu button, .dropdown-menu .dropdown-link {
@@ -1572,17 +1573,32 @@ import { buildShareUrl } from '$lib/utils/shareUtils';
     padding: 12px 16px;
     background: none;
     border: none;
-    color: white;
+    color: #ccc;
     text-align: left;
     cursor: pointer;
     display: block;
     text-decoration: none;
     box-sizing: border-box;
-    font-size: 0.9rem;
+    font-size: 0.875rem;
+    transition: background 0.2s, color 0.2s;
+    white-space: nowrap;
   }
 
   .dropdown-menu button:hover, .dropdown-menu .dropdown-link:hover {
     background: rgba(255,255,255,0.1);
+    color: white;
+  }
+
+  .dropdown-menu button.active, .dropdown-menu .dropdown-link.active {
+    background: rgba(255,255,255,0.15);
+    color: white;
+    font-weight: 500;
+  }
+
+  .dropdown-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.12);
+    margin: 4px 0;
   }
 
   .layout-wrapper {

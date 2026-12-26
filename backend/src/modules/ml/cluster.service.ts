@@ -128,9 +128,32 @@ export class ClusterService {
         await query(`UPDATE face_embeddings SET person_id = $1 WHERE id = $2`, [personId, faceId]);
         matched++;
       } else {
-        // Deliberately leave unassigned for a future incremental pass rather
-        // than minting a one-face person (prevents singleton proliferation).
-        unmatched++;
+        // No assigned neighbour within eps — try to seed a NEW cluster with the
+        // nearest still-unassigned face (DBSCAN core-point semantics, minPts=1):
+        // two unassigned faces within eps of each other form a new person. This
+        // is what lets fresh photo batches cluster at all instead of every face
+        // staying unassigned forever.
+        const seedRes = await query(`
+          SELECT id, (embedding <=> $1::vector) as distance
+          FROM face_embeddings
+          WHERE person_id IS NULL AND id <> $2
+          ORDER BY embedding <=> $1::vector
+          LIMIT 1
+        `, [embeddingString, faceId]);
+
+        if (seedRes.rows.length > 0 && parseFloat(seedRes.rows[0].distance) < eps) {
+          const newPersonId = uuidv4();
+          await query(`INSERT INTO people (id, name) VALUES ($1, '')`, [newPersonId]);
+          await query(
+            `UPDATE face_embeddings SET person_id = $1 WHERE id = ANY($2::uuid[])`,
+            [newPersonId, [faceId, seedRes.rows[0].id]]
+          );
+          matched += 2;
+        } else {
+          // Deliberately leave unassigned for a future incremental pass rather
+          // than minting a one-face person (prevents singleton proliferation).
+          unmatched++;
+        }
       }
       processed++;
     }
