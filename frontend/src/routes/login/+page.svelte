@@ -142,10 +142,10 @@ import { base } from '$lib/appBase';
 </div>
 
 <style>
+  /* Inherit the app's tokens (background, typeface) from app.css;
+     only reset the margin login actually needs. */
   :global(body) {
-    background-color: #050505;
     margin: 0;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   .login-container {
@@ -250,18 +250,18 @@ import { base } from '$lib/appBase';
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.1);
     padding: 0.875rem 1rem;
-    border-radius: 12px;
+    border-radius: 8px;
     color: #fff;
     font-size: 1rem;
     outline: none;
-    transition: all 0.2s ease;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
     font-family: inherit;
   }
 
   input:focus {
-    border-color: rgba(168, 85, 247, 0.5);
+    border-color: rgba(96, 165, 250, 0.6);
     background: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.1);
+    box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.15);
   }
 
   input::placeholder {
@@ -274,14 +274,14 @@ import { base } from '$lib/appBase';
     color: white;
     border: none;
     padding: 1rem;
-    border-radius: 12px;
+    border-radius: 8px;
     font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     justify-content: center;
     align-items: center;
-    transition: all 0.3s ease;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
     box-shadow: 0 4px 15px rgba(168, 85, 247, 0.3);
     width: 100%;
     box-sizing: border-box;
@@ -319,7 +319,7 @@ import { base } from '$lib/appBase';
     border: 1px solid rgba(239, 68, 68, 0.2);
     color: #fca5a5;
     padding: 0.75rem 1rem;
-    border-radius: 12px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     gap: 0.75rem;

@@ -32,10 +32,6 @@ jobs:
           - service: backend
             context: ./backend
             dockerfile: ./backend/Dockerfile
-          # Dedicated variant hard-coded to the /photos sub-path deployment
-          # (kmeng.undo.it). Built with a base-path-only PUBLIC_APP_URL so the
-          # SvelteKit base is baked in; separate tags keep it from ever being
-          # pulled over the root-deployed `frontend` image by compose pull.
           - service: frontend-photos
             context: ./frontend
             dockerfile: ./frontend/Dockerfile

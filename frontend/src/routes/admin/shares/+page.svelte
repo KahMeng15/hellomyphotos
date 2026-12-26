@@ -493,7 +493,7 @@ import { base } from '$lib/appBase';
         <Mail size={16} color="#fbbf24" />
         <span>Access Requests</span>
         {#if pendingRequestsCount > 0}
-          <span style="background: #ef4444; color: white; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; padding: 1px 6px;">
+          <span style="background: var(--danger); color: white; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; padding: 1px 6px;">
             {pendingRequestsCount}
           </span>
         {/if}
@@ -533,7 +533,7 @@ import { base } from '$lib/appBase';
           </p>
         </div>
       </div>
-      <button class="btn" style="background: #10b981; color: white; border: none; font-weight: 500; font-size: 0.85rem; padding: 8px 16px; white-space: nowrap;" onclick={promptLockdownToggle}>
+      <button class="btn btn-ok" style="font-size: 0.85rem; padding: 8px 16px; white-space: nowrap;" onclick={promptLockdownToggle}>
         Deactivate Lockdown
       </button>
     </div>
@@ -869,31 +869,31 @@ import { base } from '$lib/appBase';
 
                 <!-- Status Badges -->
                 {#if isLockdown}
-                  <span class="badge" style="background: rgba(239, 68, 68, 0.25); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4);">
+                  <span class="badge badge-danger">
                     Lockdown
                   </span>
                 {:else if share.is_active === false}
-                  <span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3);">
+                  <span class="badge badge-warn">
                     Disabled
                   </span>
                 {:else if isShareExpired(share.expires_at)}
-                  <span class="badge" style="background: rgba(239, 68, 68, 0.2); color: #fca5a5; border-color: rgba(239, 68, 68, 0.3);">
+                  <span class="badge badge-danger">
                     Expired
                   </span>
                 {:else}
-                  <span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.3);">
+                  <span class="badge badge-ok">
                     Active
                   </span>
                 {/if}
 
                 {#if share.has_password}
-                  <span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #93c5fd; border-color: rgba(59, 130, 246, 0.3); display: flex; align-items: center; gap: 4px;">
+                  <span class="badge badge-info" style="display: flex; align-items: center; gap: 4px;">
                     <Lock size={11} /> Password
                   </span>
                 {/if}
 
                 {#if share.label}
-                  <span class="badge" style="background: rgba(147, 51, 234, 0.2); color: #d8b4fe; border-color: rgba(147, 51, 234, 0.35); display: flex; align-items: center; gap: 4px;" title="Internal reference label">
+                  <span class="badge badge-ref" style="display: flex; align-items: center; gap: 4px;" title="Internal reference label">
                     <Tag size={11} /> {share.label}
                   </span>
                 {/if}
@@ -1275,7 +1275,7 @@ import { base } from '$lib/appBase';
   </p>
   <div style="display: flex; justify-content: flex-end; gap: 1rem;">
     <button class="btn" style="background: transparent; border: 1px solid var(--glass-border); color: #ccc;" onclick={() => { showRevokeConfirm = false; revokeTargetToken = ''; }}>Cancel</button>
-    <button class="btn" style="background: #ef4444; color: white; border: none;" onclick={confirmRevokeShare}>Revoke</button>
+    <button class="btn" style="background: var(--danger); color: white; border: none;" onclick={confirmRevokeShare}>Revoke</button>
   </div>
 </Modal>
 
@@ -1287,7 +1287,7 @@ import { base } from '$lib/appBase';
     </p>
     <div style="display: flex; justify-content: flex-end; gap: 1rem;">
       <button class="btn" style="background: transparent; border: 1px solid var(--glass-border); color: #ccc;" onclick={() => showLockdownConfirm = false}>Cancel</button>
-      <button class="btn" style="background: #10b981; color: white; border: none; font-weight: 500;" disabled={isTogglingLockdown} onclick={confirmLockdownToggle}>
+      <button class="btn btn-ok" disabled={isTogglingLockdown} onclick={confirmLockdownToggle}>
         {isTogglingLockdown ? 'Deactivating...' : 'Deactivate Lockdown'}
       </button>
     </div>
@@ -1300,7 +1300,7 @@ import { base } from '$lib/appBase';
     </p>
     <div style="display: flex; justify-content: flex-end; gap: 1rem;">
       <button class="btn" style="background: transparent; border: 1px solid var(--glass-border); color: #ccc;" onclick={() => showLockdownConfirm = false}>Cancel</button>
-      <button class="btn" style="background: #ef4444; color: white; border: none; font-weight: 500;" disabled={isTogglingLockdown} onclick={confirmLockdownToggle}>
+      <button class="btn" style="background: var(--danger); color: white; border: none; font-weight: 500;" disabled={isTogglingLockdown} onclick={confirmLockdownToggle}>
         {isTogglingLockdown ? 'Activating...' : 'Activate Lockdown'}
       </button>
     </div>
@@ -1439,6 +1439,13 @@ import { base } from '$lib/appBase';
   .mode-btn.active {
     background: rgba(255,255,255,0.2);
   }
+
+  .badge-danger { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+  .badge-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
+  .badge-ok { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.3); }
+
+  .badge-info { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border-color: rgba(59, 130, 246, 0.3); }
+  .badge-ref { background: rgba(147, 51, 234, 0.2); color: #d8b4fe; border-color: rgba(147, 51, 234, 0.35); }
 
   .badge {
     display: inline-block;

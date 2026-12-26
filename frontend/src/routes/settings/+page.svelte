@@ -257,6 +257,8 @@ import Keyboard from '@lucide/svelte/icons/keyboard';
   }
   .header h2 {
     font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     margin: 0 0 0.5rem 0;
   }
   .header p {

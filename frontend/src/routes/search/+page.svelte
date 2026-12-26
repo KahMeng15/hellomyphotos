@@ -491,18 +491,16 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
   
   .header-text-container h2 {
     font-size: 2rem;
-    font-weight: 600;
+    font-weight: 700;
     margin: 0 0 4px 0;
     color: var(--text-color);
-    letter-spacing: -0.02em;
-    font-family: 'Instrument Sans', sans-serif;
+    letter-spacing: -0.025em;
   }
   
   .subheading {
     color: var(--accent-color);
     font-size: 1rem;
     margin-bottom: 4px;
-    font-family: 'Instrument Sans', sans-serif;
   }
   
   .header-right {
@@ -548,7 +546,7 @@ import Loader2 from '@lucide/svelte/icons/loader-2';
     background: #000;
     border: 1px solid rgba(255,255,255,0.15);
     border-radius: 8px;
-    min-width: 170px;
+    min-width: 180px;
     overflow: hidden;
     z-index: 100;
     box-shadow: 0 10px 30px rgba(0,0,0,0.5);

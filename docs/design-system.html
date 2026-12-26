@@ -1,0 +1,376 @@
+<title>Hellomyphotos design language</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A reference document of the hellomyphotos web app's UI design language: its pure-black dark theme, Instrument Sans and Cabinet Grotesk typography, glassmorphism panels, sharp-edged buttons, photo-grid patterns, icon tinting formula, motion rules, and known inconsistencies between pages. Written for developers and designers working on the frontend.">
+<style>
+  /* Layout: single-column doc, sticky in-page nav, live component demos rendered with the app's own values.
+     This page deliberately commits to the app's dark-only look (the app has no light theme). */
+  :root {
+    --bg: #000000;
+    --panel: rgba(20, 20, 25, 0.6);
+    --raised: #0a0a0a;
+    --fg: #ffffff;
+    --fg-2: #e4e4e7;
+    --muted: #a1a1aa;
+    --faint: #71717a;
+    --border: rgba(255, 255, 255, 0.15);
+    --border-soft: rgba(255, 255, 255, 0.08);
+    --accent: #ffffff;
+    --danger: #ef4444;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --info: #3b82f6;
+    --purple: #a855f7;
+    --focus: #60a5fa;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) { :root { color-scheme: dark; } }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Instrument Sans', -apple-system, sans-serif;
+    padding-block: 3rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+
+  h1, h2, h3, h4 { font-family: 'Space Grotesk', sans-serif; letter-spacing: -0.025em; text-wrap: balance; }
+  h1 { font-size: 2.75rem; font-weight: 700; line-height: 1.05; }
+  h2 { font-size: 1.6rem; font-weight: 700; margin: 4rem 0 1rem; padding-top: 1rem; border-top: 1px solid var(--border-soft); }
+  h3 { font-size: 1.05rem; font-weight: 600; margin: 2rem 0 0.6rem; }
+  p, li { line-height: 1.65; color: var(--fg-2); max-width: 65ch; }
+  p + p { margin-top: 0.8rem; }
+  a { color: var(--fg); }
+  code, kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82em;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+  kbd { box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+  .lede { font-size: 1.2rem; color: var(--muted); margin-top: 1.25rem; }
+  .meta { color: var(--faint); font-size: 0.85rem; margin-top: 1.5rem; }
+
+  nav.toc {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin: 2.5rem 0 0;
+  }
+  nav.toc a {
+    font-size: 0.85rem; text-decoration: none; color: var(--muted);
+    border: 1px solid var(--border-soft); border-radius: 999px; padding: 6px 14px;
+    transition: all 0.2s ease;
+  }
+  nav.toc a:hover { color: var(--fg); background: rgba(255,255,255,0.08); }
+
+  section { scroll-margin-top: 2rem; }
+
+  /* Swatches */
+  .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 1.25rem; }
+  .swatch { border: 1px solid var(--border-soft); border-radius: 12px; overflow: hidden; }
+  .swatch .chip { height: 56px; }
+  .swatch .lbl { padding: 8px 12px; font-size: 0.75rem; color: var(--muted); }
+  .swatch .lbl b { display: block; color: var(--fg-2); font-weight: 500; font-size: 0.82rem; }
+
+  /* Type specimens */
+  .spec { border-top: 1px solid var(--border-soft); padding: 1.25rem 0; display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+  .spec .tag { font-size: 0.78rem; color: var(--faint); font-family: ui-monospace, monospace; white-space: nowrap; }
+
+  /* Demo boxes */
+  .demo { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 12px; padding: 1.5rem; margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .demo .cap { flex-basis: 100%; font-size: 0.78rem; color: var(--faint); margin-bottom: 0.25rem; }
+
+  /* Live component reproductions (values straight from app.css) */
+  .btn {
+    background: var(--fg); color: var(--bg); border: none;
+    padding: 8px 16px; border-radius: 0; font-weight: 500;
+    font-family: inherit; cursor: pointer; transition: all 0.2s ease; font-size: 0.9rem;
+  }
+  .btn:hover { background: #cccccc; transform: translateY(-1px); }
+  .btn.secondary { background: rgba(0,0,0,0.7); border: 1px solid var(--border); color: var(--fg); }
+  .btn.secondary:hover { background: rgba(255,255,255,0.1); }
+
+  .glass-panel { background: rgba(0,0,0,0.7); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 0; padding: 16px 20px; font-size: 0.9rem; }
+
+  .card-demo {
+    background: rgba(20,20,25,0.6); border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 12px; padding: 1.5rem; box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+    flex: 1 1 200px;
+    transition: all 0.2s ease;
+  }
+  .card-demo:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.18); background: rgba(30,30,38,0.75); }
+  .card-demo .icon-tile {
+    width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    margin-bottom: 12px; font-size: 1.1rem;
+  }
+  .card-demo h4 { font-size: 0.9rem; font-weight: 500; color: var(--muted); }
+  .card-demo .val { font-size: 2rem; font-weight: 700; line-height: 1; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card-demo .sub { font-size: 0.8rem; color: var(--faint); margin-top: 4px; }
+
+  .search-demo { position: relative; width: 100%; max-width: 320px; }
+  .search-demo input {
+    width: 100%; padding: 10px 12px 10px 36px; border-radius: 8px;
+    background: rgba(15,23,42,0.6); border: 1px solid var(--border);
+    color: #e4e4e7; font-size: 0.9rem; font-family: inherit;
+  }
+  .search-demo input:focus { outline: none; border-color: var(--accent); }
+  .search-demo svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+  .toast-demo {
+    background: rgba(15,23,42,0.95); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1); border-left-width: 4px;
+    border-radius: 8px; padding: 12px 16px; min-width: 220px; font-size: 0.88rem;
+    box-shadow: 0 10px 15px -3px rgba(0,0,0,0.5); flex: 1 1 220px;
+  }
+  .toast-demo small { display: block; color: var(--faint); margin-top: 2px; font-size: 0.75rem; }
+
+  .kbd-row { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 0.85rem; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border-radius: 999px; padding: 5px 14px; font-size: 0.8rem;
+    border: 1px solid; cursor: pointer; transition: all 0.2s;
+    background: transparent; font-family: inherit;
+  }
+  .pill.purple { background: rgba(168,85,247,0.2); border-color: rgba(168,85,247,0.4); color: #d8b4fe; }
+  .pill.blue { background: rgba(59,130,246,0.2); border-color: rgba(59,130,246,0.4); color: #93c5fd; }
+  .pill:hover { filter: brightness(1.2); }
+
+  .img-tiles { display: flex; gap: 0; width: 100%; margin-top: 1rem; }
+  .img-tiles .tile { flex: 1; aspect-ratio: 4/3; position: relative; overflow: hidden; background: #111; }
+  .img-tiles .tile:nth-child(1) { background: linear-gradient(135deg, #1e293b, #0f172a); }
+  .img-tiles .tile:nth-child(2) { background: linear-gradient(135deg, #3b1f3f, #1a0f1e); }
+  .img-tiles .tile:nth-child(3) { background: linear-gradient(135deg, #2b2016, #120d08); }
+  .img-tiles .tile .ph { position: absolute; inset: 8px; border: 1px dashed rgba(255,255,255,0.12); border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 0.72rem; }
+
+  table.tokens { width: 100%; border-collapse: collapse; margin-top: 1.25rem; font-size: 0.88rem; }
+  table.tokens th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }
+  table.tokens td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04); color: var(--fg-2); vertical-align: top; }
+  table.tokens td:first-child { font-family: ui-monospace, monospace; font-size: 0.8rem; color: var(--fg); white-space: nowrap; }
+  table.tokens .dimm { color: var(--faint); }
+  .twrap { overflow-x: auto; }
+
+  .callout { border-radius: 12px; padding: 14px 18px; font-size: 0.88rem; line-height: 1.6; margin-top: 1.25rem; color: var(--fg-2); }
+  .callout.warn { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); }
+  .callout.info { background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3); }
+
+  ul.plain { list-style: none; margin-top: 0.75rem; }
+  ul.plain li { padding: 6px 0 6px 20px; position: relative; }
+  ul.plain li::before { content: '·'; position: absolute; left: 6px; color: var(--faint); }
+
+  footer { margin-top: 5rem; padding-top: 2rem; border-top: 1px solid var(--border-soft); color: var(--faint); font-size: 0.85rem; }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+
+<div class="wrap">
+
+  <h1>hellomyphotos design language</h1>
+  <p class="lede">A pure-black, editorial photo-gallery aesthetic: photography supplies the color, the chrome stays monochrome glass on black, and buttons and image grids keep deliberately sharp edges.</p>
+  <p class="meta">Studied from <code>frontend/src</code> — app.css, +layout.svelte, all routes and lib components · December 2026 · dark-only theme</p>
+
+  <nav class="toc">
+    <a href="#thesis">Thesis</a>
+    <a href="#color">Color</a>
+    <a href="#type">Typography</a>
+    <a href="#surface">Surfaces &amp; radii</a>
+    <a href="#components">Components</a>
+    <a href="#grids">Photo grids</a>
+    <a href="#motion">Motion</a>
+    <a href="#icons">Icons</a>
+    <a href="#a11y">Accessibility</a>
+    <a href="#gaps">Inconsistencies</a>
+  </nav>
+
+  <section id="thesis">
+    <h2>The thesis</h2>
+    <p>Everything about the UI defers to the photos. The canvas is pure <code>#000000</code>, the accent color is white, and the only chroma on screen comes from the images themselves plus a small set of Tailwind-derived semantic hues (purple, blue, emerald, amber, red) used for states, tints and charts.</p>
+    <p>Two deliberate signatures set it apart from a generic dark dashboard:</p>
+    <ul class="plain">
+      <li><strong>Sharp edges where media meets UI.</strong> The global <code>.btn</code> and <code>.glass-panel</code> use <code>border-radius: 0</code>, and gallery tiles have no radius at all. Cards, modals and inputs round the other way (8–12px), so the hierarchy reads as "content is square, containers are soft".</li>
+      <li><strong>Glassmorphism on black.</strong> Every floating surface (sidebar backdrop, modal backdrop, toasts, pills, the lightbox) pairs a semi-transparent dark background with <code>backdrop-filter: blur()</code> (4–20px depending on altitude) and a white-alpha hairline border.</li>
+    </ul>
+    <p>The app shell is a fixed 250px sidebar (collapsible, an overlay with a blur backdrop under 768px) and a scrollable main column with 24px padding. Page headers on gallery pages bleed over that padding and can become 40vh cover-image heroes that fade to black via a gradient overlay.</p>
+  </section>
+
+  <section id="color">
+    <h2>Color</h2>
+    <p>The token set in <code>app.css</code> is minimal; most components derive from it with white-alpha overlays and a zinc/slate gray ramp for text hierarchy.</p>
+
+    <div class="swatch-grid">
+      <div class="swatch"><div class="chip" style="background:#000000; border-bottom:1px solid rgba(255,255,255,0.08)"></div><div class="lbl"><b>--bg-color · #000000</b>canvas</div></div>
+      <div class="swatch"><div class="chip" style="background:#0a0a0a"></div><div class="lbl"><b>Modal surface · #0a0a0a</b>raised</div></div>
+      <div class="swatch"><div class="chip" style="background:rgba(20,20,25,0.85)"></div><div class="lbl"><b>Card surface</b>rgba(20,20,25,0.6)</div></div>
+      <div class="swatch"><div class="chip" style="background:rgba(15,23,42,0.9)"></div><div class="lbl"><b>Input / toast</b>rgba(15,23,42,0.6–0.95)</div></div>
+      <div class="swatch"><div class="chip" style="background:rgba(168,85,247,0.35)"></div><div class="lbl"><b>Purple accent · #a855f7</b>staging, tabs, heatmap</div></div>
+      <div class="swatch"><div class="chip" style="background:#3b82f6"></div><div class="lbl"><b>Blue · #3b82f6 / #60a5fa</b>info, focus ring, links</div></div>
+      <div class="swatch"><div class="chip" style="background:#10b981"></div><div class="lbl"><b>Emerald · #10b981 / #34d399</b>success, live state</div></div>
+      <div class="swatch"><div class="chip" style="background:#f59e0b"></div><div class="lbl"><b>Amber · #f59e0b / #fbbf24</b>warning, expiry</div></div>
+      <div class="swatch"><div class="chip" style="background:#ef4444"></div><div class="lbl"><b>Red · #ef4444</b>--danger, errors, logout</div></div>
+    </div>
+
+    <h3>Text hierarchy</h3>
+    <div class="twrap"><table class="tokens">
+      <tr><th>Tier</th><th>Values</th><th>Where</th></tr>
+      <tr><td>Primary</td><td>#ffffff, #f4f4f5, #e4e4e7, #e2e8f0</td><td class="dimm">headings, body, detail text</td></tr>
+      <tr><td>Secondary</td><td>#a1a1aa, #94a3b8</td><td class="dimm">labels, icons, subtitles, counts</td></tr>
+      <tr><td>Muted</td><td>#71717a, #64748b, #52525b</td><td class="dimm">hints, timestamps, placeholders</td></tr>
+      <tr><td>Borders</td><td>white alpha 0.05 → 0.08 → 0.10 → 0.15 → 0.2–0.4</td><td class="dimm">subtle card → hairline → glass border → interactive/hover</td></tr>
+    </table></div>
+
+    <h3>The icon-tint formula</h3>
+    <p>Colored icon tiles everywhere follow one recipe: background = hue at <strong>0.15 alpha</strong>, foreground = the hue's <strong>light-400 shade</strong>. E.g. blue is <code>rgba(59,130,246,.15)</code> + <code>#60a5fa</code>; purple <code>rgba(168,85,247,.15)</code> + <code>#c084fc</code>; emerald <code>rgba(16,185,129,.15)</code> + <code>#34d399</code>. Chart gradients reuse the same hues as <code>linear-gradient(90deg, dark→light)</code> pairs (e.g. <code>#7c3aed→#c084fc</code>).</p>
+  </section>
+
+  <section id="type">
+    <h2>Typography</h2>
+    <p>Two self-hosted faces, both variable woff2 with <code>font-display: swap</code>. Headings get tight negative tracking (−0.025em to −0.03em).</p>
+
+    <div class="spec"><div><span style="font-family:'Space Grotesk'; font-size:1.85rem; font-weight:700; letter-spacing:-0.03em; line-height:0.95">hello<br>myphotos</span></div><span class="tag">Cabinet Grotesk 700 · 1.85rem — sidebar wordmark (stacked two-line)</span></div>
+    <div class="spec"><div><span style="font-family:'Space Grotesk'; font-size:2.5rem; font-weight:700; text-shadow:0 2px 10px rgba(0,0,0,0.5)">Morning in KL</span></div><span class="tag">Cabinet Grotesk 700 · 2.5rem — gallery page titles (with text-shadow)</span></div>
+    <div class="spec"><div><span style="font-size:1.05rem; font-weight:600">Modal &amp; card titles</span></div><span class="tag">1.05–1.5rem · weight 600</span></div>
+    <div class="spec"><div><span style="font-size:0.95rem; font-weight:500">Body text, nav links, buttons</span></div><span class="tag">Instrument Sans 500 · 0.9–0.95rem</span></div>
+    <div class="spec"><div><span style="font-size:0.85rem; color:var(--muted)">Labels, timestamps, metadata</span></div><span class="tag">0.75–0.85rem · muted grays</span></div>
+    <div class="spec"><div><span style="font-size:0.75rem; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted)">SECTION LABELS · TABLE HEADERS</span></div><span class="tag">0.75–0.85rem · 600 · uppercase · +0.05em tracking</span></div>
+
+    <p>Scale in use runs 2rem (KPI values) down to 0.6rem (heatmap hover text); the workhorse range is 0.8–1rem. Numeric columns use <code>tabular-nums</code>. Monospace (system stack) is reserved for <code>kbd</code> badges, file paths, resolutions and log lines.</p>
+  </section>
+
+  <section id="surface">
+    <h2>Surfaces, radii &amp; elevation</h2>
+    <div class="twrap"><table class="tokens">
+      <tr><th>Radius</th><th>Applied to</th></tr>
+      <tr><td>0</td><td class="dimm">buttons, .glass-panel, gallery image tiles — the sharp brand signature</td></tr>
+      <tr><td>4–6px</td><td class="dimm">micro-chips, kbd, tooltips, table rows, filename labels</td></tr>
+      <tr><td>8px</td><td class="dimm">inputs, search, dropdown menus, option cards, toolbars</td></tr>
+      <tr><td>10–12px</td><td class="dimm">cards, modals, thumbnails, compact list, banners</td></tr>
+      <tr><td>16px</td><td class="dimm">nav-header bottom corners, the setup modal</td></tr>
+      <tr><td>999px / 50%</td><td class="dimm">pills, chips, badges, icon buttons, scrubber rail</td></tr>
+    </table></div>
+    <p>Elevation comes from heavy soft black shadows, not gray borders: modals <code>0 25px 50px -12px rgba(0,0,0,0.5)</code>, cards <code>0 8px 32px rgba(0,0,0,0.2)</code>, tooltips <code>0 8px 20px rgba(0,0,0,0.5)</code>, mobile sidebar <code>4px 0 24px rgba(0,0,0,0.5)</code>. Blur ladder by altitude: 4px (backdrop) → 8px (modal backdrop, lightbox) → 12px (glass panel, toast, pills) → 16–20px (popovers, scrubber badge).</p>
+  </section>
+
+  <section id="components">
+    <h2>Components, live</h2>
+    <p>Reproduced below with the app's exact values so the language can be compared at a glance.</p>
+
+    <div class="demo">
+      <span class="cap">Buttons — inverted monochrome primary (radius 0, hover lift), glass secondary</span>
+      <button class="btn">Primary action</button>
+      <button class="btn secondary">Secondary</button>
+      <button class="btn" style="background:rgba(239,68,68,0.15); color:#f87171;">Danger</button>
+    </div>
+
+    <div class="demo">
+      <span class="cap">Glass panel (backdrop blur 12px, hairline border, square corners)</span>
+      <div class="glass-panel" style="flex:1 1 260px">Hosted with hellomyphotos, a webapp by kahmeng</div>
+    </div>
+
+    <div class="demo">
+      <span class="cap">KPI card — tinted icon tile, 2rem/700 value, expandable detail table</span>
+      <div class="card-demo">
+        <div class="icon-tile" style="background:rgba(168,85,247,0.15); color:#c084fc;">◇</div>
+        <h4>Total shares</h4>
+        <div class="val">42</div>
+        <div class="sub">6 active · 3 expiring</div>
+      </div>
+      <div class="card-demo">
+        <div class="icon-tile" style="background:rgba(59,130,246,0.15); color:#60a5fa;">◫</div>
+        <h4>Storage used</h4>
+        <div class="val">218<span style="font-size:1rem; color:var(--muted)"> GB</span></div>
+        <div class="sub">+4.2 GB this month</div>
+      </div>
+    </div>
+
+    <div class="demo">
+      <span class="cap">Sidebar search input (icon left, slate-tinted field) · keyboard kbd badges</span>
+      <div class="search-demo">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" placeholder="Smart Search...">
+      </div>
+      <span class="kbd-row"><kbd>⌘</kbd><kbd>K</kbd> focus search</span>
+      <span class="kbd-row"><kbd>[</kbd> toggle sidebar</span>
+      <span class="kbd-row"><kbd>?</kbd> shortcuts</span>
+    </div>
+
+    <div class="demo">
+      <span class="cap">Toasts — glass, 4px semantic left border, matching icon hue</span>
+      <div class="toast-demo" style="border-left-color:#10b981"><b style="color:#10b981">✓ Saved</b><small>Album cover updated</small></div>
+      <div class="toast-demo" style="border-left-color:#ef4444"><b style="color:#ef4444">✕ Delete failed</b><small>Share is locked by admin</small></div>
+      <div class="toast-demo" style="border-left-color:#3b82f6"><b style="color:#60a5fa">ℹ Zip ready</b><small>3 parts · 1.2 GB total</small></div>
+    </div>
+
+    <div class="demo">
+      <span class="cap">Pills &amp; badges — glass chips at 999px, purple = special states (staging, FastUp), blue = informational</span>
+      <button class="pill purple">● Staging</button>
+      <button class="pill blue">admin</button>
+      <span class="pill" style="background:rgba(34,197,94,0.15); border-color:rgba(34,197,94,0.4); color:#4ade80">✓ Ready</span>
+      <span class="pill" style="background:rgba(245,158,11,0.2); border-color:rgba(245,158,11,0.4); color:#fbbf24">Expiring</span>
+    </div>
+  </section>
+
+  <section id="grids">
+    <h2>Photo grids &amp; media</h2>
+    <p>All thumbnails flow through one engine, <code>BlurhashImage.svelte</code>: a client-decoded blurhash placeholder (blurred, scaled 1.1×) fades out as the image fades in, behind a desynchronized skeleton shimmer. Loading is IntersectionObserver-gated with a 300px lookahead.</p>
+    <div class="img-tiles">
+      <div class="tile"><div class="ph">sharp corners · hover scale(1.05)</div></div>
+      <div class="tile"><div class="ph">justified "fit" rows, gap 0</div></div>
+      <div class="tile"><div class="ph">square grid · full-bleed on mobile</div></div>
+    </div>
+    <ul class="plain">
+      <li>Grid modes: <em>fit</em> (flex-grow justified rows, Google Photos style, gap 0) and <em>square</em> (auto-fill minmax, gap 0). Small-square mode drops to fixed 3 columns, full-bleed past the 24px page padding on mobile.</li>
+      <li>Hover zoom: <code>transform: scale(1.05)</code> over 0.4s <code>cubic-bezier(0.25,0.46,0.45,0.94)</code>; folder covers brighten via <code>filter: brightness(1.2)</code> (hover-capable devices only).</li>
+      <li>Cards animate in with <code>fadeIn 0.35s</code> staggered at <code>i × 40ms</code>.</li>
+      <li>Overlays sit on gradient scrims (<code>to top, rgba(0,0,0,0.35)→transparent</code>, 72px) holding play badges, favorite hearts (glass circles, red <code>#ef4444</code> when active) and burst/filename pills.</li>
+      <li>Empty states: centered, 64px vertical padding, muted gray, e.g. "This folder is empty".</li>
+      <li>Timeline adds a right-edge date scrubber (3px rail, draggable white pill, floating glass month badge) and sticky per-group date headers over <code>rgba(0,0,0,0.9) + blur(16px)</code>.</li>
+    </ul>
+  </section>
+
+  <section id="motion">
+    <h2>Motion</h2>
+    <ul class="plain">
+      <li>Default interaction: <code>transition: all 0.2s ease</code>. Range across the app is 0.15–0.4s.</li>
+      <li>Hover language: lift <code>translateY(-1px to -2px)</code> on buttons/cards, <code>scale(1.05)</code> on images and icon buttons, white-alpha background fill on neutral targets.</li>
+      <li>Entrances: Svelte <code>fly/fade/slide</code>; keyframes <code>fadeIn</code> (translateY 8px, 0.4s) for content, footer fade-in delayed 0.2s; card grid stagger 40ms.</li>
+      <li>Route change: a 3px top loading bar — indigo-to-purple gradient <code>transparent → #6366f1 → #a855f7 → transparent</code> sliding 0.8s infinite with a glow — while content dims to opacity 0.82.</li>
+      <li>Loaders: <code>spin 1s linear infinite</code>, both as border-trick spinners and Lucide <code>Loader2</code> (which replaces the search icon while navigating).</li>
+      <li>Progress fills animate width 0.3–0.4s ease; image cross-fades 0.3–0.5s; zoom easing <code>cubic-bezier(0.4,0,0.2,1)</code>.</li>
+    </ul>
+  </section>
+
+  <section id="icons">
+    <h2>Iconography</h2>
+    <p>Lucide exclusively, via <code>@lucide/svelte</code> individual icon imports, 16–24px typical (up to 32px), stroke 2, <code>currentColor</code>. Workhorses: chevron-left, check, trash-2, image, clock, search, lock, download, x, shield, folder, layout-grid, arrow-down-up, loader-2, refresh-cw. Two hand-drawn inline chevrons live in the layout's sidebar collapse buttons.</p>
+  </section>
+
+  <section id="a11y">
+    <h2>Accessibility</h2>
+    <ul class="plain">
+      <li>Global focus ring: <code>outline: 2px solid #60a5fa; outline-offset: 2px</code> with <code>:focus-visible</code> on every interactive element.</li>
+      <li>Keyboard: Escape closes the top of the modal stack; Enter/Space activate KPI cards; global shortcuts <kbd>?</kbd> (guide modal), <kbd>[</kbd>/⌘B (sidebar), <kbd>/</kbd>/⌘K (search); a dedicated shortcuts modal documents them.</li>
+      <li>Semantics: <code>aria-expanded</code> on expanders, <code>role="img"</code> + aria-label on the heatmap, <code>role="tooltip"</code> on hover thumbs, title attributes on all truncated text.</li>
+      <li>Mobile hygiene: <code>touch-action: manipulation</code>, transparent tap highlight, <code>100dvh</code> heights, 768px breakpoint turns the sidebar into a blur-backed overlay.</li>
+    </ul>
+  </section>
+
+  <section id="gaps">
+    <h2>Known inconsistencies</h2>
+    <p>Remaining drift and deliberate deviations, as of December 2026:</p>
+    <ul class="plain">
+      <li><strong>Title scale differs by intent</strong>: gallery pages use 2.5rem/700 Cabinet Grotesk cover-hero titles; utility pages (search, settings, admin) stay at 2rem/700 in the same face.</li>
+      <li><strong>Admin/shares still has one-off inline styles</strong>: status badges and buttons use semantic classes (<code>.badge-danger/.badge-warn/.badge-ok/.badge-info</code>, <code>.btn-ok</code>, <code>var(--danger)</code>), but other one-off inline styles remain throughout.</li>
+      <li><strong>Copy-pasted blocks</strong>: sticky header, icon-btn, dropdown-menu and grid-mode styles are re-declared per page (values now consistent — dropdown min-width 180px, cover-fade gradient 0 → 0.4@50% → 1@100% — but still duplicated rather than extracted to app.css).</li>
+      <li><strong>Dark-only by design</strong>: components hardcode zinc grays, so a light theme would be a real project, not a token swap. The PWA manifest and <code>theme-color</code> declare black, matching the app.</li>
+      <li><strong>Login identity</strong>: the login submit button and hero pane keep a purple/indigo gradient, off the monochrome-glass language (flagged by design review; left as the user's call).</li>
+    </ul>
+    <div class="callout info"><strong>Consolidation opportunity:</strong> extracting the duplicated sticky-header / dropdown / grid styles into app.css would remove the remaining drift with no visual change.</div>
+  </section>
+
+  <footer>Sources: frontend/src/app.css · routes/+layout.svelte · routes/*/+page.svelte · lib/components/* · static/fonts. Values quoted verbatim from the codebase as of Dec 2026.</footer>
+
+</div>

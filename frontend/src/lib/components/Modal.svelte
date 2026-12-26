@@ -79,7 +79,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s;
+    transition: background-color 0.2s, color 0.2s;
     flex-shrink: 0;
   }
 

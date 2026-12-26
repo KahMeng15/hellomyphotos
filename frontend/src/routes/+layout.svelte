@@ -288,7 +288,7 @@ import { base, appPath, routePath } from '$lib/appBase';
 
 <svelte:head>
   <title>hellomyphotos</title>
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="theme-color" content="#000000" />
   <link rel="manifest" href="{base}/manifest.webmanifest" />
 </svelte:head>
 
@@ -298,7 +298,7 @@ import { base, appPath, routePath } from '$lib/appBase';
   {:else}
   {#if routePath(page.url.pathname) !== '/login' && ($currentUser || routePath(page.url.pathname) !== '/')}
     {#if isSidebarOpen && windowWidth <= 768}
-      <div class="sidebar-backdrop" onclick={() => toggleSidebar(false)} transition:fade={{duration: 200}}></div>
+      <button class="sidebar-backdrop" aria-label="Close sidebar" onclick={() => toggleSidebar(false)} transition:fade={{duration: 200}}></button>
     {/if}
 
     <aside class="sidebar {isSidebarOpen === true ? 'force-open' : (isSidebarOpen === false ? 'force-close' : '')}">
@@ -319,9 +319,10 @@ import { base, appPath, routePath } from '$lib/appBase';
             {:else}
               <Search size={16} class="search-icon" />
             {/if}
-            <input 
-              type="text" 
-              placeholder="Smart Search..." 
+            <input
+              type="text"
+              placeholder="Smart Search..."
+              aria-label="Smart Search"
               bind:value={searchQuery}
               onkeydown={handleSearch}
               class="search-input"
@@ -568,7 +569,7 @@ import { base, appPath, routePath } from '$lib/appBase';
     color: #a1a1aa;
     padding: 0.4rem;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: color 0.2s, background-color 0.2s;
   }
 
   .logout-btn:hover {
@@ -702,6 +703,9 @@ import { base, appPath, routePath } from '$lib/appBase';
     background: rgba(0, 0, 0, 0.6);
     backdrop-filter: blur(4px);
     z-index: 998;
+    border: none;
+    padding: 0;
+    cursor: pointer;
   }
 
   @media (max-width: 768px) {

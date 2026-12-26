@@ -96,7 +96,7 @@ import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
     align-items: center;
     justify-content: center;
     border-radius: 6px;
-    transition: all 0.2s;
+    transition: background-color 0.2s, color 0.2s;
     flex-shrink: 0;
   }
 

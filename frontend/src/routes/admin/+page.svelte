@@ -9,7 +9,7 @@ import { base } from '$lib/appBase';
     <p>Manage system configurations, user access, and background pipelines.</p>
   </div>
 
-  <a href="{base}/admin/users" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(168, 85, 247, 0.1)); border-color: rgba(168, 85, 247, 0.3);">
+  <a href="{base}/admin/users" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">User Management</h3>
@@ -19,7 +19,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/queues" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(59, 130, 246, 0.1)); border-color: rgba(16, 185, 129, 0.3);">
+  <a href="{base}/admin/queues" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Processing & Queues</h3>
@@ -29,7 +29,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/settings" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(239, 68, 68, 0.1)); border-color: rgba(245, 158, 11, 0.3);">
+  <a href="{base}/admin/settings" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Global Settings</h3>
@@ -39,7 +39,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/watermark" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(14, 165, 233, 0.1), rgba(45, 212, 191, 0.1)); border-color: rgba(14, 165, 233, 0.3);">
+  <a href="{base}/admin/watermark" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Watermarking</h3>
@@ -49,7 +49,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/faces" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(168, 85, 247, 0.1), rgba(217, 70, 239, 0.1)); border-color: rgba(168, 85, 247, 0.3);">
+  <a href="{base}/admin/faces" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Face Management</h3>
@@ -59,7 +59,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/logs" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(236, 72, 153, 0.1)); border-color: rgba(139, 92, 246, 0.3);">
+  <a href="{base}/admin/logs" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">System Logs</h3>
@@ -69,7 +69,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/analytics" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(16, 185, 129, 0.1)); border-color: rgba(59, 130, 246, 0.3);">
+  <a href="{base}/admin/analytics" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Global Analytics</h3>
@@ -79,7 +79,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/shares" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(236, 72, 153, 0.1), rgba(244, 114, 182, 0.1)); border-color: rgba(236, 72, 153, 0.3);">
+  <a href="{base}/admin/shares" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Global Shares Management</h3>
@@ -89,7 +89,7 @@ import { base } from '$lib/appBase';
     </div>
   </a>
 
-  <a href="{base}/admin/shares/requests" class="card link-card" style="margin-bottom: 1.5rem; background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(234, 88, 12, 0.1)); border-color: rgba(245, 158, 11, 0.3);">
+  <a href="{base}/admin/shares/requests" class="card link-card" style="margin-bottom: 1.5rem; background: var(--glass-bg); border-color: var(--glass-border);">
     <div style="display: flex; justify-content: space-between; align-items: center;">
       <div>
         <h3 style="margin: 0 0 0.5rem 0; color: #f4f4f5;">Share Access Requests</h3>
@@ -107,7 +107,7 @@ import { base } from '$lib/appBase';
   }
 
   .header { margin-bottom: 2rem; }
-  h2 { font-size: 2rem; margin: 0 0 0.5rem 0; }
+  h2 { font-size: 2rem; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 0.5rem 0; }
   p { color: #a1a1aa; margin: 0; }
 
   .card {

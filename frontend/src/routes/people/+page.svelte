@@ -706,7 +706,7 @@ import { updatePreferences } from '$lib/api/auth';
     background: #000;
     border: 1px solid rgba(255,255,255,0.15);
     border-radius: 8px;
-    min-width: 140px;
+    min-width: 180px;
     overflow: hidden;
     z-index: 100;
     box-shadow: 0 10px 30px rgba(0,0,0,0.5);
