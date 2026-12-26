@@ -738,12 +738,12 @@ import { base } from '$lib/appBase';
     }
   }
 
-  async function handlePurgeStaging() {
+  async function handlePurgeStaging(force = false) {
     if (!selectedSession) return;
     purging = true;
     purgeProgress = null;
     try {
-      await purgeStagingSession(selectedSession);
+      await purgeStagingSession(selectedSession, { force });
 
       // Poll progress until the job finishes
       const final = await new Promise<PurgeProgress>((resolve, reject) => {
@@ -759,8 +759,17 @@ import { base } from '$lib/appBase';
                 resolve(p);
               }
             }
-          } catch (e) {
+          } catch (e: any) {
             stopPurgePolling();
+            // 404 = the backend lost the job entry (restart mid-purge).
+            // Don't spin or error forever — show a neutral "finished/unknown" state.
+            if (e?.unknownJob) {
+              toast.info('The purge job is no longer tracked (the server may have restarted). Refresh the session list to verify its state.');
+              showPurgeModal = false;
+              loadAvailableSessions();
+              refreshStats();
+              return;
+            }
             reject(e);
           }
         };
@@ -774,7 +783,19 @@ import { base } from '$lib/appBase';
       await Promise.all([loadAvailableSessions(), refreshStats()]);
       reconcileData = null;
     } catch (err: any) {
-      toast.error(err.message || 'Failed to purge staging volume');
+      if (err?.requiresForce) {
+        // Backend refuses: staging-only session (would delete the only copies).
+        // Require a distinct explicit confirmation before retrying with force.
+        const confirmed = typeof window !== 'undefined' && window.confirm(
+          `DANGER: ${err.message}\n\nPurge anyway permanently deletes these files. Continue only if you are certain.`
+        );
+        if (confirmed) {
+          purging = false;
+          return handlePurgeStaging(true);
+        }
+      } else {
+        toast.error(err.message || 'Failed to purge staging volume');
+      }
     } finally {
       stopPurgePolling();
       purging = false;
@@ -2202,7 +2223,7 @@ import { base } from '$lib/appBase';
 
   <div class="modal-footer">
     <button type="button" class="btn secondary" onclick={() => showPurgeModal = false}>Cancel</button>
-    <button type="button" class="btn danger" onclick={handlePurgeStaging} disabled={purging}>
+    <button type="button" class="btn danger" onclick={() => handlePurgeStaging(false)} disabled={purging}>
       {purging ? 'Purging…' : 'Yes, Purge Staging'}
     </button>
   </div>

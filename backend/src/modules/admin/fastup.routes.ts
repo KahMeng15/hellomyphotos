@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { FastUpService, resolveClientIp } from '../staging/fastup.service';
+import { FastUpService, StagingOnlySessionError, resolveClientIp } from '../staging/fastup.service';
 import { StagingService, sanitizeSessionId } from '../staging/staging.service';
 import { query } from '../../config/db';
 import { requireAuth } from '../../utils/auth';
@@ -384,12 +384,15 @@ export async function fastupRoutes(fastify: FastifyInstance) {
      * POST /api/admin/fastup/sessions/:sessionId/purge
      * Starts an async purge job; poll GET .../purge/progress for progress.
      */
-    adminScope.post<{ Params: { sessionId: string } }>('/api/admin/fastup/sessions/:sessionId/purge', async (request, reply) => {
+    adminScope.post<{ Params: { sessionId: string }; Body: { force?: boolean } }>('/api/admin/fastup/sessions/:sessionId/purge', async (request, reply) => {
       const { sessionId } = request.params;
       try {
-        const res = await FastUpService.startPurgeStaging(sessionId);
+        const res = await FastUpService.startPurgeStaging(sessionId, { force: request.body?.force === true });
         return reply.send(res);
       } catch (err: any) {
+        if (err instanceof StagingOnlySessionError) {
+          return reply.status(409).send({ error: err.message, stagingOnlyCount: err.stagingOnlyCount, requiresForce: true });
+        }
         return reply.status(400).send({ error: err.message });
       }
     });

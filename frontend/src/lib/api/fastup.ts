@@ -267,14 +267,21 @@ export async function toggleHideStagingSession(sessionId: string, hide: boolean)
   return data;
 }
 
-export async function purgeStagingSession(sessionId: string) {
+export async function purgeStagingSession(sessionId: string, opts?: { force?: boolean }) {
   const res = await fetch(`${API_BASE}/api/admin/fastup/sessions/${encodeURIComponent(sessionId)}/purge`, {
     method: 'POST',
-    headers: getAuthHeaders(),
-    credentials: 'include'
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify({ force: opts?.force === true })
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to purge staging volume');
+  if (!res.ok) {
+    const err: any = new Error(data.error || 'Failed to purge staging volume');
+    err.status = res.status;
+    err.requiresForce = data.requiresForce === true;
+    err.stagingOnlyCount = data.stagingOnlyCount;
+    throw err;
+  }
   return data;
 }
 
@@ -296,7 +303,14 @@ export async function getPurgeProgress(sessionId: string): Promise<PurgeProgress
     credentials: 'include'
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch purge progress');
+  if (!res.ok) {
+    // 404 = job entry lost (backend restarted mid-purge). Surface a typed,
+    // neutral "finished/unknown" state instead of an endless spinner.
+    const err: any = new Error(data.error || 'Failed to fetch purge progress');
+    err.status = res.status;
+    err.unknownJob = res.status === 404;
+    throw err;
+  }
   return data;
 }
 

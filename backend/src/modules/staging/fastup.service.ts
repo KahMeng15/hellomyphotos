@@ -227,6 +227,44 @@ interface PurgeJob {
   deletedCount: number;
   error: string | null;
   startedAt: number;
+  // Watchdog bookkeeping: last poll signature + timestamp so a hung job
+  // (e.g. wedged Redis socket) is failed instead of polling forever.
+  lastWatchdogKey: string | null;
+  lastWatchdogAt: number;
+}
+
+// A purge that shows no forward progress for this long (or that outlives the
+// hard cap) is presumed hung; observed real purges completed within ~223 s.
+const PURGE_WATCHDOG_STALL_MS = 120_000;
+const PURGE_WATCHDOG_MAX_MS = 10 * 60_000;
+
+/**
+ * Raised when a purge target has staging rows with no published twin.
+ * The route maps this to HTTP 409 so the UI can offer an explicit override.
+ */
+export class StagingOnlySessionError extends Error {
+  stagingOnlyCount: number;
+  constructor(message: string, stagingOnlyCount: number) {
+    super(message);
+    this.name = 'StagingOnlySessionError';
+    this.stagingOnlyCount = stagingOnlyCount;
+  }
+}
+
+// Underscore-vs-space insensitive comparison, so the published-twin guard
+// cannot be fooled by the publish rename (A_B staging vs "A B" media).
+function normalizeSessionKey(p: string): string {
+  return p.replace(/[_\s]+/g, '_').toLowerCase();
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
 }
 
 // Weights of each phase as a share of the whole purge job.
@@ -1357,12 +1395,77 @@ export class FastUpService {
   }
 
   /**
-   * Starts a purge job and returns immediately. Progress is polled via getPurgeProgress.
+   * Data-loss guard for purge: determines whether the session has staging rows
+   * whose published counterpart (matched on normalized name at the same parent
+   * depth) has zero rows. Only top-level sessions are checked precisely; for
+   * nested sessions the guard checks the whole parent chain conservatively.
    */
-  static async startPurgeStaging(sessionId: string) {
+  private static async checkStagingOnlySession(safeId: string): Promise<{ stagingOnly: boolean; stagingOnlyCount: number }> {
+    // All staging rows for this session
+    const stagedRes = await query(
+      `SELECT file_name FROM media_files
+       WHERE (folder_path = $1 OR folder_path LIKE $2) AND is_staged = true`,
+      [safeId, `${safeId}/%`]
+    );
+    if (stagedRes.rows.length === 0) {
+      return { stagingOnly: false, stagingOnlyCount: 0 };
+    }
+
+    // Candidate published twins: any non-staged folder_path whose normalized
+    // last segment matches the normalized last segment of the session.
+    const segs = safeId.split('/');
+    const lastSeg = segs[segs.length - 1];
+    const normLast = normalizeSessionKey(lastSeg);
+    const pubRes = await query(
+      `SELECT DISTINCT folder_path FROM media_files
+       WHERE (is_staged = false OR is_staged IS NULL)
+         AND (folder_path = $1 OR folder_path LIKE $2 OR folder_path LIKE $3)`,
+      [safeId, `${safeId}/%`, `%/${lastSeg}`]
+    );
+
+    // A published twin exists if any published folder normalizes to the same
+    // session key (covers "Ethno_Tari" staging vs "Ethno Tari" media).
+    const sessionKey = normalizeSessionKey(safeId);
+    let hasTwin = false;
+    for (const row of pubRes.rows) {
+      const fp = String(row.folder_path || '');
+      if (normalizeSessionKey(fp) === sessionKey) {
+        hasTwin = true;
+        break;
+      }
+    }
+
+    if (hasTwin) {
+      return { stagingOnly: false, stagingOnlyCount: 0 };
+    }
+
+    // No twin folder at all → every staged row is a sole copy.
+    // (Also covers the case where LIKE '%/lastSeg' matched a sibling with the
+    // same leaf name but a different parent — checked via the key equality above.)
+    return { stagingOnly: true, stagingOnlyCount: stagedRes.rows.length };
+  }
+
+  /**
+   * Starts a purge job and returns immediately. Progress is polled via getPurgeProgress.
+   * Refuses (StagingOnlySessionError) when the session has staging rows with no
+   * published counterpart — purging would delete the only copies — unless opts.force.
+   */
+  static async startPurgeStaging(sessionId: string, opts?: { force?: boolean }) {
     const safeId = sanitizeSessionId(sessionId);
     if (!safeId) {
       throw new Error('Valid sessionId is required');
+    }
+
+    if (!opts?.force) {
+      const guard = await FastUpService.checkStagingOnlySession(safeId);
+      if (guard.stagingOnly) {
+        throw new StagingOnlySessionError(
+          `Session "${safeId}" has ${guard.stagingOnlyCount} staging file(s) with no published counterpart. ` +
+          `Purging now would permanently delete the only copies. Publish and Relink the folder first, ` +
+          `or retry with force to purge anyway.`,
+          guard.stagingOnlyCount
+        );
+      }
     }
 
     const existing = FastUpService.purgeJobs.get(safeId);
@@ -1379,7 +1482,9 @@ export class FastUpService {
       percent: 1,
       deletedCount: 0,
       error: null,
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      lastWatchdogKey: null,
+      lastWatchdogAt: Date.now()
     };
     FastUpService.purgeJobs.set(safeId, job);
 
@@ -1401,6 +1506,7 @@ export class FastUpService {
     if (!job) {
       return null;
     }
+    FastUpService.runPurgeWatchdog(safeId, job);
     const pct = job.status === 'done' ? 100 : Math.min(99, Math.max(1, Math.round(job.percent)));
     return {
       sessionId: safeId,
@@ -1413,6 +1519,32 @@ export class FastUpService {
       error: job.error,
       elapsedMs: Date.now() - job.startedAt
     };
+  }
+
+  /**
+   * Cheap stateless watchdog: if a running job shows no progress (same phase +
+   * processed/percent snapshot) for PURGE_WATCHDOG_STALL_MS, or outlives
+   * PURGE_WATCHDOG_MAX_MS, mark it failed so the UI stops polling forever.
+   */
+  private static runPurgeWatchdog(safeId: string, job: PurgeJob) {
+    if (job.status !== 'running') return;
+    const now = Date.now();
+    const key = `${job.phase}:${job.processed}:${Math.round(job.percent * 10)}`;
+    if (key !== job.lastWatchdogKey) {
+      job.lastWatchdogKey = key;
+      job.lastWatchdogAt = now;
+      return;
+    }
+    const stalledFor = now - job.lastWatchdogAt;
+    const totalElapsed = now - job.startedAt;
+    if (stalledFor >= PURGE_WATCHDOG_STALL_MS || totalElapsed >= PURGE_WATCHDOG_MAX_MS) {
+      job.status = 'failed';
+      job.error = totalElapsed >= PURGE_WATCHDOG_MAX_MS && stalledFor < PURGE_WATCHDOG_STALL_MS
+        ? 'Purge timed out (exceeded maximum duration)'
+        : 'Purge timed out (no progress detected)';
+      console.warn(`[FastUpService] Purge watchdog fired for ${safeId}: ${job.error}`);
+      setTimeout(() => FastUpService.purgeJobs.delete(safeId), 30_000).unref?.();
+    }
   }
 
   /**
@@ -1559,11 +1691,19 @@ export class FastUpService {
       job.percent = PURGE_PHASE_WEIGHTS.caches[0] * 100;
     }
     invalidateShareCache();
+    // The Redis tail must never hang the job (a wedged socket after a Redis
+    // restart can leave these awaits pending indefinitely). Race with a
+    // timeout and treat failure/timeout as non-fatal — cache staleness
+    // self-heals via TTL.
     try {
-      await deleteKeysByPattern('folder_dirs_v2:*');
-      await deleteKeysByPattern('share:dirs:*');
-      await redis.del('cache:staging:folders');
-    } catch {}
+      await withTimeout(Promise.all([
+        deleteKeysByPattern('folder_dirs_v2:*'),
+        deleteKeysByPattern('share:dirs:*'),
+        redis.del('cache:staging:folders')
+      ]), 5_000, 'Cache invalidation');
+    } catch (err: any) {
+      console.warn(`[FastUpService] Purge cache invalidation for ${safeId} failed/timed out (non-fatal): ${err?.message || err}`);
+    }
 
     if (job) {
       job.processed = job.total;
