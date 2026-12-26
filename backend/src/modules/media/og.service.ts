@@ -33,6 +33,44 @@ if (!fontData || !subheadingFontData) {
 }
 
 export class OgService {
+  /**
+   * Deletes cached OG PNGs for a folder (and any subfolder shares of it).
+   * Call whenever a folder's effective cover may have changed. For the root
+   * folder (''), clears the whole OG cache directory.
+   */
+  static invalidateForFolder(folderPath: string): void {
+    try {
+      if (!fs.existsSync(CACHE_DIR)) return;
+      if (!folderPath) {
+        // Root folder: every OG image can embed the root cover as a fallback
+        fs.rmSync(CACHE_DIR, { recursive: true, force: true });
+        fs.mkdirSync(CACHE_DIR, { recursive: true });
+        return;
+      }
+      const safePath = folderPath.replace(/[^a-zA-Z0-9_-]/g, '_');
+      for (const file of fs.readdirSync(CACHE_DIR)) {
+        if (file.endsWith(`_${safePath}.png`) || file.includes(`_${safePath}_`)) {
+          fs.unlinkSync(path.join(CACHE_DIR, file));
+        }
+      }
+    } catch (e) {
+      console.error('[og.service] Failed to invalidate OG cache', e);
+    }
+  }
+
+  /**
+   * Fire-and-forget OG invalidation for folders whose auto cover was just
+   * (re)computed. Safe to call from hot paths — swallows all errors and runs
+   * the directory walk in the background.
+   */
+  static invalidateForFoldersAsync(folderPaths: string[]): void {
+    Promise.resolve().then(() => {
+      for (const p of folderPaths) {
+        this.invalidateForFolder(p);
+      }
+    }).catch(() => {});
+  }
+
   static async generateForFolder(token: string, folderPath: string): Promise<string> {
     const safeToken = path.basename(token).replace(/[^a-zA-Z0-9_-]/g, '');
     const safePath = folderPath.replace(/[^a-zA-Z0-9_-]/g, '_');

@@ -290,6 +290,21 @@ export class ScannerService {
         // non-critical
       }
 
+      // The effective cover may have changed (auto-cover recomputed, or media
+      // deleted above): clear cached OG images for this folder and its ancestors.
+      try {
+        const { OgService } = await import('../media/og.service');
+        OgService.invalidateForFolder(folderPath);
+        let ancestor = folderPath.includes('/') ? folderPath.substring(0, folderPath.lastIndexOf('/')) : '';
+        while (ancestor !== '' && ancestor.includes('/')) {
+          OgService.invalidateForFolder(ancestor);
+          ancestor = ancestor.substring(0, ancestor.lastIndexOf('/'));
+        }
+        if (ancestor !== '') OgService.invalidateForFolder(ancestor);
+      } catch (ogErr) {
+        // non-critical
+      }
+
       // Invalidate directory cache for this folder and its parent
       try {
         const parent = folderPath.includes('/') ? folderPath.substring(0, folderPath.lastIndexOf('/')) : '';

@@ -1019,6 +1019,8 @@ export async function sharesRoutes(fastify: FastifyInstance) {
                     VALUES ($1, $2)
                     ON CONFLICT (folder_path) DO UPDATE SET auto_cover_media_id = EXCLUDED.auto_cover_media_id
                   `, [row.folder_path, row.id]).catch(() => {});
+                  const { OgService } = await import('../media/og.service');
+                  OgService.invalidateForFoldersAsync([row.folder_path]);
                 }
               } catch (fallbackErr: any) {
                 console.error('Failed to batch query fallback covers for share', fallbackErr);
@@ -1089,6 +1091,8 @@ export async function sharesRoutes(fastify: FastifyInstance) {
             VALUES ($1, $2)
             ON CONFLICT (folder_path) DO UPDATE SET auto_cover_media_id = EXCLUDED.auto_cover_media_id
           `, [targetPath, folderCoverId]).catch(() => {});
+          const { OgService } = await import('../media/og.service');
+          OgService.invalidateForFoldersAsync([targetPath]);
         }
       } catch (err: any) {
         console.error('Failed to find cover for share folder', err);
@@ -1863,6 +1867,24 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       targetFolder = path.join(baseFolderPath, cleanSub).replace(/\\/g, '/');
     }
 
+    // Effective cover for this folder, used as a cache-busting version in the
+    // og:image URL so browser/CDN/crawler caches refresh when the cover changes.
+    let coverVersion = '';
+    try {
+      const coverRes = await query(`
+        SELECT COALESCE(fs.cover_media_id, fs.auto_cover_media_id) as cover_media_id, fs.updated_at
+        FROM folder_settings fs WHERE fs.folder_path = $1
+      `, [targetFolder]);
+      if (coverRes.rows.length > 0) {
+        const cov = coverRes.rows[0];
+        coverVersion = cov.cover_media_id
+          ? cov.cover_media_id
+          : (cov.updated_at ? `fs-${new Date(cov.updated_at).getTime()}` : '');
+      }
+    } catch (e) {
+      request.log.warn('Failed to resolve cover version for OG');
+    }
+
     const { OgService } = await import('../media/og.service');
     try {
       // Synchronously generate and serve the OG image if requested (cached by OgService)
@@ -1876,7 +1898,12 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       const stat = fs.statSync(resolvedImagePath);
       reply.header('Content-Type', 'image/png');
       reply.header('Content-Length', stat.size);
-      reply.header('Cache-Control', 'public, max-age=86400');
+      // Short max-age plus a Last-Modified anchored to when the cover changed,
+      // so revalidating crawlers pick up new covers quickly.
+      reply.header('Cache-Control', 'public, max-age=3600, must-revalidate');
+      if (coverVersion) {
+        reply.header('ETag', `og-${coverVersion}`);
+      }
       return reply.send(fs.createReadStream(resolvedImagePath));
     } catch (err: any) {
       request.log.error(err);

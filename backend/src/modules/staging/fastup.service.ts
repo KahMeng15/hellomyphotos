@@ -1250,6 +1250,12 @@ export class FastUpService {
       await redis.del('cache:staging:folders');
     } catch {}
 
+    // Covers were adopted into the target folder — clear its cached OG images
+    try {
+      const { OgService } = await import('../media/og.service');
+      OgService.invalidateForFoldersAsync([tgt, src]);
+    } catch {}
+
     // 4. Update Google Drive sync if active: migrate sync record from FASTUP to MEDIA and schedule cleanup
     try {
       const gdriveSyncRes = await query(

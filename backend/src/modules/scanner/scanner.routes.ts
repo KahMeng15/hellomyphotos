@@ -79,23 +79,28 @@ export async function scannerRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const ogDir = path.resolve(process.env.MEDIA_ROOT || '/app/media', '../cache/og');
-      if (fs.existsSync(ogDir)) {
-        if (folder === '') {
-          fs.rmSync(ogDir, { recursive: true, force: true });
-          fs.mkdirSync(ogDir, { recursive: true });
-        } else {
-          const safePathBase = folder.replace(/[^a-zA-Z0-9-_\.]/g, '_');
-          const files = fs.readdirSync(ogDir);
-          for (const file of files) {
-            if (file.endsWith(`_${safePathBase}.png`) || file.includes(`_${safePathBase}_`)) {
-              fs.unlinkSync(path.join(ogDir, file));
-            }
-          }
-        }
+      const { OgService } = await import('../media/og.service');
+      // Clear OG cache for this folder, its ancestors (they may fall back to it),
+      // and — for the root — everything, then regenerate for all live shares now.
+      const affectedPaths = folder === '' ? [''] : [...paths];
+      for (const p of affectedPaths) {
+        OgService.invalidateForFolder(p);
       }
     } catch (e) {
       console.error('Failed to clear OG cache', e);
+    }
+
+    try {
+      const { ogQueue } = await import('../../queue/ogQueue');
+      const shareRes = await query(
+        `SELECT share_token, folder_path FROM shared_folders WHERE folder_path = $1 OR folder_path LIKE $2`,
+        [folder, folder === '' ? '%' : `${folder}/%`]
+      );
+      for (const row of shareRes.rows) {
+        await ogQueue.add('generate-og', { token: row.share_token, folderPath: row.folder_path }).catch(() => {});
+      }
+    } catch (e) {
+      console.error('Failed to queue OG regeneration', e);
     }
     
     return reply.send({ success: true });
@@ -104,24 +109,8 @@ export async function scannerRoutes(fastify: FastifyInstance) {
   fastify.post<{ Body: { folder?: string } }>('/api/folder/regenerate-og', { preHandler: requireAuth }, async (request, reply) => {
     try {
       const folder = request.body?.folder || '';
-      const ogDir = path.resolve(process.env.MEDIA_ROOT || '/app/media', '../cache/og');
-      
-      if (fs.existsSync(ogDir)) {
-        if (folder === '') {
-          // If it's the absolute root, clear everything
-          fs.rmSync(ogDir, { recursive: true, force: true });
-          fs.mkdirSync(ogDir, { recursive: true });
-        } else {
-          const safePathBase = folder.replace(/[^a-zA-Z0-9-_\.]/g, '_');
-          const files = fs.readdirSync(ogDir);
-          for (const file of files) {
-            // Delete if it matches this exact folder or any of its subfolders
-            if (file.endsWith(`_${safePathBase}.png`) || file.includes(`_${safePathBase}_`)) {
-              fs.unlinkSync(path.join(ogDir, file));
-            }
-          }
-        }
-      }
+      const { OgService } = await import('../media/og.service');
+      OgService.invalidateForFolder(folder);
       return reply.send({ success: true });
     } catch (e) {
       console.error('Failed to clear specific OG cache', e);
@@ -741,6 +730,8 @@ export async function scannerRoutes(fastify: FastifyInstance) {
                   VALUES ($1, $2)
                   ON CONFLICT (folder_path) DO UPDATE SET auto_cover_media_id = EXCLUDED.auto_cover_media_id
                 `, [row.folder_path, row.id]).catch(() => {});
+                const { OgService } = await import('../media/og.service');
+                OgService.invalidateForFoldersAsync([row.folder_path]);
               }
             } catch (fallbackErr: any) {
               logger.error('Failed to batch query fallback covers', fallbackErr);
@@ -828,6 +819,8 @@ export async function scannerRoutes(fastify: FastifyInstance) {
             VALUES ($1, $2)
             ON CONFLICT (folder_path) DO UPDATE SET auto_cover_media_id = EXCLUDED.auto_cover_media_id
           `, [folder, folderCoverId]).catch(() => {});
+          const { OgService } = await import('../media/og.service');
+          OgService.invalidateForFoldersAsync([folder]);
         }
       } catch (err: any) {
         logger.error('Failed to find cover for folder', err);

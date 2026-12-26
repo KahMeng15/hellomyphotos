@@ -1088,9 +1088,20 @@ import { base, appPath } from '$lib/appBase';
   // Subtitle / Description calculation
   let metaDescription = $derived.by(() => {
     if (data.folderDescription) return data.folderDescription;
-    const baseName = data.folderName || (data.folderPath ? data.folderPath.split('/').pop() : '') || '';
+    // Prefer the folder path (breadcrumbs) over the bare folder name — the name
+    // is already the og:title, and repeating it makes the preview look broken.
+    const folderPath = data.folderPath || data.share?.folder_path || '';
+    const pathParts = folderPath ? folderPath.split('/').filter(Boolean) : [];
+    const pathLabel = pathParts.length > 1 ? pathParts.join(' › ') : '';
     const fileCount = (data.files || []).length;
-    if (baseName && fileCount > 0) return `${fileCount} photo${fileCount === 1 ? '' : 's'} — ${baseName}`;
+    const baseName = data.folderName || pathParts[pathParts.length - 1] || '';
+    if (baseName && fileCount > 0) {
+      return pathLabel
+        ? `${fileCount} photo${fileCount === 1 ? '' : 's'} — ${pathLabel}`
+        : `${fileCount} photo${fileCount === 1 ? '' : 's'}`;
+    }
+    if (pathLabel) return pathLabel;
+    if (fileCount > 0) return `${fileCount} photo${fileCount === 1 ? '' : 's'}`;
     if (baseName) return baseName;
     return 'hellomyphotos';
   });
@@ -1110,6 +1121,11 @@ import { base, appPath } from '$lib/appBase';
         if (diff.length > 0) {
           ogPath += `?path=${encodeURIComponent(diff)}`;
         }
+      }
+      // Bust caches when the effective cover changes: append the current cover
+      // media ID as a version, so a new cover always yields a new og:image URL.
+      if (fallbackCoverId) {
+        ogPath += `${ogPath.includes('?') ? '&' : '?'}v=${encodeURIComponent(fallbackCoverId)}`;
       }
       return baseUrl ? `${baseUrl}${ogPath}` : ogPath;
     }
