@@ -44,6 +44,8 @@ import { base } from '$lib/appBase';
     relinkStagingFolder,
     toggleHideStagingSession,
     purgeStagingSession,
+    getPurgeProgress,
+    type PurgeProgress,
     fetchFastUpNotice,
     updateFastUpNotice,
     getAuthHeaders,
@@ -126,6 +128,23 @@ import { base } from '$lib/appBase';
   // Purge Modal State
   let showPurgeModal = $state(false);
   let purging = $state(false);
+  let purgePollTimer: ReturnType<typeof setInterval> | null = null;
+  let purgeProgress = $state<PurgeProgress | null>(null);
+  const PURGE_PHASE_LABELS: Record<string, string> = {
+    preparing: 'Preparing purge…',
+    thumbnails: 'Deleting cached thumbnails…',
+    database: 'Removing database records…',
+    directory: 'Deleting staging directory…',
+    caches: 'Invalidating caches…',
+    complete: 'Purge complete!'
+  };
+
+  function stopPurgePolling() {
+    if (purgePollTimer) {
+      clearInterval(purgePollTimer);
+      purgePollTimer = null;
+    }
+  }
 
   // Revoke Photographer Session Modal State
   let showRevokeModal = $state(false);
@@ -715,15 +734,42 @@ import { base } from '$lib/appBase';
   async function handlePurgeStaging() {
     if (!selectedSession) return;
     purging = true;
+    purgeProgress = null;
     try {
-      const res = await purgeStagingSession(selectedSession);
-      toast.success(`Purged staging volume! Deleted ${res.deletedCount} temporary photos.`);
+      await purgeStagingSession(selectedSession);
+
+      // Poll progress until the job finishes
+      const final = await new Promise<PurgeProgress>((resolve, reject) => {
+        const poll = async () => {
+          try {
+            const p = await getPurgeProgress(selectedSession);
+            purgeProgress = p;
+            if (p.status !== 'running') {
+              stopPurgePolling();
+              if (p.status === 'failed') {
+                reject(new Error(p.error || 'Purge failed'));
+              } else {
+                resolve(p);
+              }
+            }
+          } catch (e) {
+            stopPurgePolling();
+            reject(e);
+          }
+        };
+        stopPurgePolling();
+        purgePollTimer = setInterval(poll, 500);
+        poll();
+      });
+
+      toast.success(`Purged staging volume! Deleted ${final.deletedCount} temporary photos.`);
       showPurgeModal = false;
       await Promise.all([loadAvailableSessions(), refreshStats()]);
       reconcileData = null;
     } catch (err: any) {
       toast.error(err.message || 'Failed to purge staging volume');
     } finally {
+      stopPurgePolling();
       purging = false;
     }
   }
@@ -755,6 +801,7 @@ import { base } from '$lib/appBase';
 
   onDestroy(() => {
     if (pollTimer) clearInterval(pollTimer);
+    stopPurgePolling();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', pollVisibleData);
     }
@@ -2126,10 +2173,33 @@ import { base } from '$lib/appBase';
     This unlinks database records, deletes cached thumbnails, and frees storage space on the server.
   </p>
 
+  {#if purging && purgeProgress}
+    <div style="margin-bottom: 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px;">
+        <span class="text-sm" style="color: #cbd5e1;">{PURGE_PHASE_LABELS[purgeProgress.phase] || 'Working…'}</span>
+        <span class="text-sm" style="color: #94a3b8; font-variant-numeric: tabular-nums;">
+          {purgeProgress.percent}%
+          {#if purgeProgress.total > 0 && purgeProgress.phase === 'thumbnails'}
+            &nbsp;({purgeProgress.processed}/{purgeProgress.total})
+          {/if}
+        </span>
+      </div>
+      <div role="progressbar" aria-valuenow={purgeProgress.percent} aria-valuemin={0} aria-valuemax={100}
+        style="width: 100%; height: 10px; background: rgba(148, 163, 184, 0.2); border-radius: 999px; overflow: hidden;">
+        <div style="width: {purgeProgress.percent}%; height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); border-radius: 999px; transition: width 300ms ease;"></div>
+      </div>
+      {#if purgeProgress.status === 'failed'}
+        <p class="text-xs" style="color: #ef4444; margin-top: 8px;">Error: {purgeProgress.error}</p>
+      {/if}
+    </div>
+  {:else if purging}
+    <p class="muted text-sm" style="margin-bottom: 1.5rem;">Starting purge…</p>
+  {/if}
+
   <div class="modal-footer">
     <button type="button" class="btn secondary" onclick={() => showPurgeModal = false}>Cancel</button>
     <button type="button" class="btn danger" onclick={handlePurgeStaging} disabled={purging}>
-      {purging ? 'Purging Volume...' : 'Yes, Purge Staging'}
+      {purging ? 'Purging…' : 'Yes, Purge Staging'}
     </button>
   </div>
 </Modal>

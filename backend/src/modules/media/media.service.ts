@@ -199,14 +199,14 @@ export class MediaService {
         4, 3
       );
 
-      // 4. Save blurhash, has_1080p, has_480p status to media_files DB table
+      // 4. Save blurhash, has_1080p, has_thumbnail status to media_files DB table
       const meta = await sharp(preview1080).metadata();
       const metaWidth = meta.width || null;
       const metaHeight = meta.height || null;
 
       await query(
         `UPDATE media_files 
-         SET blurhash = $1, has_1080p = true, has_480p = true, 
+         SET blurhash = $1, has_1080p = true, has_thumbnail = true, 
              img_width = COALESCE(img_width, $3),
              img_height = COALESCE(img_height, $4),
              processing_error = NULL, updated_at = NOW() 
@@ -214,7 +214,7 @@ export class MediaService {
         [bHash, mediaId, metaWidth, metaHeight]
       );
 
-      return { blurhash: bHash, has1080p: true, has480p: true };
+      return { blurhash: bHash, has1080p: true, hasThumbnail: true };
 
     } catch (err: any) {
       console.error('[MediaService] Failed to process image %s: %s', String(fullPath), String(err?.message));

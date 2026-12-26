@@ -124,9 +124,9 @@ function transcodeToWebm(inputPath: string, outputPath: string): Promise<void> {
 
 export class VideoService {
   /**
-   * Extracts a 480p frame thumbnail from a video and saves blurhash and has_480p to DB.
+   * Extracts a 480p frame thumbnail from a video and saves blurhash and has_thumbnail to DB.
    */
-  static async extractThumbnail(mediaId: string, fullPath: string): Promise<{ has480p: boolean; blurhash: string | null }> {
+  static async extractThumbnail(mediaId: string, fullPath: string): Promise<{ hasThumbnail: boolean; blurhash: string | null }> {
     const dir480 = path.join(CACHE_ROOT, '480p');
     await fs.promises.mkdir(dir480, { recursive: true });
 
@@ -134,7 +134,7 @@ export class VideoService {
     const tempFrameFile = `temp_frame_${mediaId}.png`;
     const tempFramePath = path.join(dir480, tempFrameFile);
 
-    let has480p = false;
+    let hasThumbnail = false;
     let bHash: string | null = null;
 
     // Extract a frame thumbnail using ffmpeg
@@ -157,7 +157,7 @@ export class VideoService {
 
         await fs.promises.writeFile(thumb480Out, buffer480);
         CacheTrackerService.recordWrite('480p', buffer480.length).catch(() => {});
-        has480p = true;
+        hasThumbnail = true;
 
         const rawImage = await sharp(buffer480)
           .raw()
@@ -179,11 +179,11 @@ export class VideoService {
     }
 
     await query(
-      `UPDATE media_files SET has_480p = $1, blurhash = COALESCE(blurhash, $2), processing_error = NULL, updated_at = NOW() WHERE id = $3`,
-      [has480p, bHash, mediaId]
+      `UPDATE media_files SET has_thumbnail = $1, blurhash = COALESCE(blurhash, $2), updated_at = NOW() WHERE id = $3`,
+      [hasThumbnail, bHash, mediaId]
     );
 
-    return { has480p, blurhash: bHash };
+    return { hasThumbnail, blurhash: bHash };
   }
 
   static async processVideo(mediaId: string, fullPath: string) {
@@ -194,7 +194,7 @@ export class VideoService {
           `UPDATE media_files SET processing_error = 'FILE_NOT_FOUND', failed_attempts = COALESCE(failed_attempts, 0) + 1, updated_at = NOW() WHERE id = $1`,
           [mediaId]
         ).catch(() => {});
-        return { has480p: false, blurhash: null, isTranscoded: false };
+        return { hasThumbnail: false, blurhash: null, isTranscoded: false };
       }
 
       const dirMp4 = path.join(CACHE_ROOT, 'transcoded', 'mp4');
@@ -203,7 +203,7 @@ export class VideoService {
       await fs.promises.mkdir(dirWebm, { recursive: true });
 
       // 1. Extract a frame thumbnail using ffmpeg
-      const { has480p, blurhash: bHash } = await this.extractThumbnail(mediaId, fullPath);
+      const { hasThumbnail, blurhash: bHash } = await this.extractThumbnail(mediaId, fullPath);
 
       // 2. Transcode: MP4 first (VAAPI if available), then WebM (always software, sequential)
       const mp4Out = path.join(dirMp4, `${mediaId}.mp4`);
@@ -231,9 +231,15 @@ export class VideoService {
         );
       } catch (err: any) {
         console.warn(`[VideoService] Transcoding failed for ${fullPath}:`, err.message);
+        // Record the failure in the DB so it's operator-visible and the row
+        // doesn't look silently healthy (failed_attempts = 0, error = NULL).
+        await query(
+          `UPDATE media_files SET processing_error = $1, failed_attempts = COALESCE(failed_attempts, 0) + 1, updated_at = NOW() WHERE id = $2`,
+          [err.message.slice(0, 200), mediaId]
+        ).catch(() => {});
       }
 
-      return { has480p, blurhash: bHash, isTranscoded };
+      return { hasThumbnail, blurhash: bHash, isTranscoded };
 
     } catch (err: any) {
       console.error(`[VideoService] Failed to process video ${fullPath}:`, err.message);

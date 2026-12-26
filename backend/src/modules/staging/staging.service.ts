@@ -615,7 +615,7 @@ export class StagingService {
     // Upsert into media_files
     let mediaId: string;
     const existingRow = await query(
-      `SELECT id, size_bytes, has_1080p, has_480p FROM media_files WHERE folder_path = $1 AND file_name = $2`,
+      `SELECT id, size_bytes, has_1080p, has_thumbnail FROM media_files WHERE folder_path = $1 AND file_name = $2`,
       [folderPath, safeFileName]
     );
 
@@ -630,7 +630,7 @@ export class StagingService {
            SET size_bytes = $1, mime_type = $2, file_identifier = $3, exif_json = COALESCE($4, exif_json),
                img_width = COALESCE($5, img_width), img_height = COALESCE($6, img_height),
                has_1080p = CASE WHEN $9 THEN false ELSE has_1080p END,
-               has_480p = CASE WHEN $9 THEN false ELSE has_480p END,
+               has_thumbnail = CASE WHEN $9 THEN false ELSE has_thumbnail END,
                is_staged = true, is_favorite = $8, updated_at = NOW() 
            WHERE id = $7`,
           [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId, isFavorite, resetThumbs]
@@ -641,7 +641,7 @@ export class StagingService {
            SET size_bytes = $1, mime_type = $2, file_identifier = $3, exif_json = COALESCE($4, exif_json),
                img_width = COALESCE($5, img_width), img_height = COALESCE($6, img_height),
                has_1080p = CASE WHEN $8 THEN false ELSE has_1080p END,
-               has_480p = CASE WHEN $8 THEN false ELSE has_480p END,
+               has_thumbnail = CASE WHEN $8 THEN false ELSE has_thumbnail END,
                is_staged = true, updated_at = NOW() 
            WHERE id = $7`,
           [stat.size, mimeType, fileIdentifier, exifJson ? JSON.stringify(exifJson) : null, width, height, mediaId, resetThumbs]
@@ -669,7 +669,7 @@ export class StagingService {
     deleteKeysByPattern('folder_dirs_v2:*').catch(() => {});
 
     // Dispatch background processing to BullMQ workers (skip redundant re-processing on identical retry)
-    if (!sameSizeRetry || !existingRow.rows[0].has_1080p || !existingRow.rows[0].has_480p) {
+    if (!sameSizeRetry || !existingRow.rows[0].has_1080p || !existingRow.rows[0].has_thumbnail) {
       const jobData = {
         mediaId,
         fullPath: targetFilePath,
@@ -844,7 +844,7 @@ export class StagingService {
         const pendingFiles = await query(
           `SELECT id, file_name, mime_type, folder_path 
            FROM media_files 
-           WHERE folder_path = $1 AND (has_480p = false OR has_1080p = false)`,
+           WHERE folder_path = $1 AND (has_thumbnail = false OR has_1080p = false)`,
           [folderPath]
         );
         const bulkJobs = pendingFiles.rows
@@ -1482,7 +1482,7 @@ export class StagingService {
     if (!current.burst_group_id) {
       const single = await query(
         `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, 
-                has_1080p, has_480p, created_at, updated_at, img_width, img_height, is_staged,
+                has_1080p, has_thumbnail, created_at, updated_at, img_width, img_height, is_staged,
                 burst_group_id, is_hero, quality_score, face_count, is_favorite, 1 as burst_count
          FROM media_files WHERE id = $1`,
         [mediaId]
@@ -1492,7 +1492,7 @@ export class StagingService {
 
     const peers = await query(
       `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, 
-              has_1080p, has_480p, created_at, updated_at, img_width, img_height, is_staged,
+              has_1080p, has_thumbnail, created_at, updated_at, img_width, img_height, is_staged,
               burst_group_id, is_hero, quality_score, face_count, is_favorite,
               CASE 
                 WHEN media_files.burst_group_id IS NOT NULL THEN (

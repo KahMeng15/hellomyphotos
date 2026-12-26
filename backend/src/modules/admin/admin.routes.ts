@@ -512,7 +512,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.post('/api/admin/reset-thumbnails', async (request, reply) => {
     if (!(await acquireResetLock(reply))) return;
     try {
-      await query(`UPDATE media_files SET blurhash = NULL, has_1080p = false, has_480p = false WHERE mime_type LIKE 'image/%'`);
+      await query(`UPDATE media_files SET blurhash = NULL, has_1080p = false, has_thumbnail = false WHERE mime_type LIKE 'image/%'`);
 
       await allQueues['thumbnail'].clean(0, 10000, 'completed');
       await allQueues['thumbnail'].clean(0, 10000, 'failed');
@@ -535,7 +535,7 @@ export async function adminRoutes(fastify: FastifyInstance) {
   fastify.post('/api/admin/reset-videos', async (request, reply) => {
     if (!(await acquireResetLock(reply))) return;
     try {
-      await query(`UPDATE media_files SET blurhash = NULL, has_1080p = false, has_480p = false WHERE mime_type LIKE 'video/%'`);
+      await query(`UPDATE media_files SET blurhash = NULL, has_1080p = false, has_thumbnail = false WHERE mime_type LIKE 'video/%'`);
 
       await allQueues['video'].clean(0, 10000, 'completed');
       await allQueues['video'].clean(0, 10000, 'failed');

@@ -164,7 +164,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
           const files = await query(`
             SELECT id, file_name, mime_type, folder_path 
             FROM media_files 
-            WHERE folder_path = $1 AND (has_480p = false OR has_1080p = false)
+            WHERE folder_path = $1 AND (has_thumbnail = false OR has_1080p = false)
           `, [folderPath]);
           
           for (const f of files.rows) {
@@ -573,7 +573,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       const files = fileRes.rows;
       
       const missingMetadata = files.filter((f: any) => f.exif_json == null);
-      const missingThumbs = files.filter((f: any) => !f.has_480p || !f.has_1080p);
+      const missingThumbs = files.filter((f: any) => !f.has_thumbnail || !f.has_1080p);
 
       Promise.all(missingMetadata.map((f: any) => 
         metadataQueue.add('extract-metadata', { 
@@ -668,7 +668,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
         const searchFavCondition = share.only_favorites ? ' AND m.is_favorite = true' : '';
         const pSearchRes = await query(`
           SELECT m.id, m.folder_path, m.file_name, m.mime_type, m.size_bytes, m.blurhash, m.exif_json, 
-                 m.has_1080p, m.has_480p, m.is_transcoded, m.transcoded_mp4_path, transcoded_webm_path, 
+                 m.has_1080p, m.has_thumbnail, m.is_transcoded, m.transcoded_mp4_path, transcoded_webm_path, 
                  m.created_at, m.updated_at, m.img_width, m.img_height, m.is_favorite
           FROM face_embeddings fe 
           JOIN media_files m ON m.id = fe.media_id 
@@ -702,7 +702,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       let filesResult;
       if (!targetPath) {
         filesResult = await query(
-          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
+          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
            WHERE file_name ILIKE $1 ESCAPE '\\'${searchOnlyFavs} 
            ORDER BY file_name ASC 
@@ -712,7 +712,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
       } else {
         const escapedTarget = targetPath.replace(/([%_\\])/g, '\\$1');
         filesResult = await query(
-          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
+          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
            WHERE file_name ILIKE $1 ESCAPE '\\' 
              AND (folder_path = $2 OR folder_path LIKE $3 ESCAPE '\\')${searchOnlyFavs} 
@@ -895,7 +895,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     // Fetch folder contents (always return all files so client can toggle between curated and all views instantaneously)
     const folderOnlyFavs = share.only_favorites ? ' AND is_favorite = true' : '';
     const filesResult = await query(
-      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, 
+      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, 
               is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_staged,
               burst_group_id, is_hero, quality_score, face_count, is_favorite,
               CASE 
@@ -914,7 +914,7 @@ export async function sharesRoutes(fastify: FastifyInstance) {
     const files = filesResult.rows;
 
     const missingMetadata = files.filter((f: any) => f.exif_json == null);
-    const missingThumbs = files.filter((f: any) => !f.has_480p || !f.has_1080p);
+    const missingThumbs = files.filter((f: any) => !f.has_thumbnail || !f.has_1080p);
 
     Promise.all(missingMetadata.map((f: any) => 
       metadataQueue.add('extract-metadata', { 

@@ -159,14 +159,14 @@ export async function scannerRoutes(fastify: FastifyInstance) {
     if (!folder || folder === '') {
       result = await query(`
         UPDATE media_files 
-        SET has_480p = false, has_1080p = false 
+        SET has_thumbnail = false, has_1080p = false 
         WHERE mime_type LIKE 'image/%'
         RETURNING id, folder_path, file_name, mime_type
       `);
     } else {
       result = await query(`
         UPDATE media_files 
-        SET has_480p = false, has_1080p = false 
+        SET has_thumbnail = false, has_1080p = false 
         WHERE (folder_path = $1 OR folder_path LIKE $2) 
         AND mime_type LIKE 'image/%'
         RETURNING id, folder_path, file_name, mime_type
@@ -205,14 +205,14 @@ export async function scannerRoutes(fastify: FastifyInstance) {
     if (!folder || folder === '') {
       result = await query(`
         UPDATE media_files 
-        SET has_480p = false, has_1080p = false, is_transcoded = false
+        SET has_thumbnail = false, has_1080p = false, is_transcoded = false
         WHERE mime_type LIKE 'video/%'
         RETURNING id, folder_path, file_name, mime_type
       `);
     } else {
       result = await query(`
         UPDATE media_files 
-        SET has_480p = false, has_1080p = false, is_transcoded = false
+        SET has_thumbnail = false, has_1080p = false, is_transcoded = false
         WHERE (folder_path = $1 OR folder_path LIKE $2) 
         AND mime_type LIKE 'video/%'
         RETURNING id, folder_path, file_name, mime_type
@@ -320,7 +320,7 @@ export async function scannerRoutes(fastify: FastifyInstance) {
       let filesResult;
       if (!folder) {
         filesResult = await query(
-          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
+          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
            WHERE file_name ILIKE $1 ESCAPE '\\' 
            ORDER BY file_name ASC 
@@ -330,7 +330,7 @@ export async function scannerRoutes(fastify: FastifyInstance) {
       } else {
         const escapedFolder = folder.replace(/([%_\\])/g, '\\$1');
         filesResult = await query(
-          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
+          `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, is_favorite 
            FROM media_files 
            WHERE file_name ILIKE $1 ESCAPE '\\' 
              AND (folder_path = $2 OR folder_path LIKE $3 ESCAPE '\\') 
@@ -521,7 +521,7 @@ export async function scannerRoutes(fastify: FastifyInstance) {
 
     // 3. Serve Directory Tree from DB
     const result = await query(
-      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, 
+      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, 
               is_transcoded, transcoded_mp4_path, transcoded_webm_path, created_at, updated_at, img_width, img_height, 
               is_staged, is_hidden_staging, burst_group_id, is_hero, quality_score, face_count, is_favorite,
               CASE 
@@ -550,7 +550,7 @@ export async function scannerRoutes(fastify: FastifyInstance) {
 
       // Prioritize processing for files in this actively navigated folder
       const missingMetadata = files.filter(f => f.exif_json == null);
-      const missingThumbs = files.filter(f => !f.has_480p || !f.has_1080p);
+      const missingThumbs = files.filter(f => !f.has_thumbnail || !f.has_1080p);
 
       Promise.all(missingMetadata.map(f => 
         metadataQueue.add('extract-metadata', { 

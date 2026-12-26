@@ -666,7 +666,7 @@ export async function stagingRoutes(fastify: FastifyInstance) {
     const curatedFilter = view === 'curated' ? 'AND (is_hero = true OR burst_group_id IS NULL)' : '';
 
     const filesRes = await query(
-      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_480p, created_at, updated_at, img_width, img_height, is_staged,
+      `SELECT id, folder_path, file_name, mime_type, size_bytes, blurhash, exif_json, has_1080p, has_thumbnail, created_at, updated_at, img_width, img_height, is_staged,
               burst_group_id, is_hero, quality_score, face_count, is_favorite,
               CASE 
                 WHEN media_files.burst_group_id IS NOT NULL THEN (

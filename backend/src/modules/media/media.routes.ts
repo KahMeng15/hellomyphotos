@@ -484,7 +484,7 @@ export async function mediaRoutes(fastify: FastifyInstance) {
       console.warn(`Repair endpoint detected corrupted video for ${file.file_name}: ${err.message}`);
       
       // Reset database flags
-      await query(`UPDATE media_files SET has_480p = false, is_transcoded = false WHERE id = $1`, [id]);
+      await query(`UPDATE media_files SET has_thumbnail = false, is_transcoded = false WHERE id = $1`, [id]);
       
       // Delete corrupted files
       if (file.transcoded_mp4_path) CacheTrackerService.unlinkFileSync(file.transcoded_mp4_path);

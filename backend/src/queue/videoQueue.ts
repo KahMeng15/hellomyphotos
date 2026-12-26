@@ -15,16 +15,18 @@ if (process.env.IS_WORKER === 'true') {
 
   let actionTaken = 'processed';
   if (mimeType && mimeType.startsWith('video/')) {
-    const existing = await query('SELECT has_480p FROM media_files WHERE id = $1', [mediaId]);
+    // Gate on is_transcoded (the mp4/webm transcode flag), NOT has_thumbnail —
+    // has_thumbnail is the thumbnail flag and can be true while the transcode failed.
+    const existing = await query('SELECT is_transcoded FROM media_files WHERE id = $1', [mediaId]);
     if (existing.rows.length === 0) {
       console.log(`[Video Worker] Skipping ${mediaId}: file no longer exists in database`);
       return { action: 'skipped' };
     }
-    if (existing.rows[0].has_480p) {
+    if (existing.rows[0].is_transcoded) {
       console.log(`[Video Worker] Skipping ${mediaId}, video already processed`);
       actionTaken = 'skipped';
     } else {
-      console.log(`[Video Worker] Processing ${mediaId}, has_480p is ${existing.rows[0].has_480p}`);
+      console.log(`[Video Worker] Processing ${mediaId}, is_transcoded is ${existing.rows[0].is_transcoded}`);
       await VideoService.processVideo(mediaId, fullPath);
     }
   }

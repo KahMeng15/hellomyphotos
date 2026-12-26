@@ -122,7 +122,7 @@ const SCHEMA_STATEMENTS = [
     blurhash TEXT,
     exif_json JSONB,
     has_1080p BOOLEAN DEFAULT false,
-    has_480p BOOLEAN DEFAULT false,
+    has_thumbnail BOOLEAN DEFAULT false,
     is_transcoded BOOLEAN DEFAULT false,
     transcoded_mp4_path TEXT,
     transcoded_webm_path TEXT,
@@ -241,7 +241,16 @@ const SCHEMA_STATEMENTS = [
 
   // ---- media_files column upgrades (older DBs) ----
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_1080p') THEN ALTER TABLE media_files ADD COLUMN has_1080p BOOLEAN DEFAULT false; END IF; END $$;`,
-  `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_480p') THEN ALTER TABLE media_files ADD COLUMN has_480p BOOLEAN DEFAULT false; END IF; END $$;`,
+  // Rename has_480p -> has_thumbnail: the flag tracks the 480p *thumbnail*, not a video rendition.
+  // Idempotent: a no-op if has_thumbnail already exists (fresh DBs get it from CREATE TABLE).
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_480p')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_thumbnail') THEN
+      ALTER TABLE media_files RENAME COLUMN has_480p TO has_thumbnail;
+    ELSIF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='has_thumbnail') THEN
+      ALTER TABLE media_files ADD COLUMN has_thumbnail BOOLEAN DEFAULT false;
+    END IF;
+  END $$;`,
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='is_transcoded') THEN ALTER TABLE media_files ADD COLUMN is_transcoded BOOLEAN DEFAULT false; END IF; END $$;`,
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='transcoded_mp4_path') THEN ALTER TABLE media_files ADD COLUMN transcoded_mp4_path TEXT; END IF; END $$;`,
   `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='media_files' AND column_name='transcoded_webm_path') THEN ALTER TABLE media_files ADD COLUMN transcoded_webm_path TEXT; END IF; END $$;`,

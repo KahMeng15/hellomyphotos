@@ -216,9 +216,21 @@ export class ScopeSecurity {
   }
 }
 
+interface PurgeJob {
+  sessionId: string;
+  status: 'running' | 'done' | 'failed';
+  phase: 'preparing' | 'thumbnails' | 'database' | 'directory' | 'caches' | 'complete';
+  total: number;
+  processed: number;
+  deletedCount: number;
+  error: string | null;
+  startedAt: number;
+}
+
 export class FastUpService {
   private static cacheDiskSizeRefresh: Promise<number> | null = null;
   private static cacheDiskStaleSeeded = false;
+  private static purgeJobs = new Map<string, PurgeJob>();
 
   /**
    * Generates a 6-digit numeric OTP and pre-allocates a photographer session with scope.
@@ -716,7 +728,7 @@ export class FastUpService {
     ] = await Promise.all([
       query(`SELECT COUNT(*)::int as count FROM media_files WHERE is_staged = true AND created_at > NOW() - INTERVAL '24 hours'${filterClause}`, filterParams),
       query(`SELECT COUNT(*)::int as total, COUNT(exif_json)::int as completed, COUNT(*) FILTER (WHERE failed_attempts > 0 OR processing_error IS NOT NULL)::int as failed FROM media_files WHERE is_staged = true${filterClause}`, filterParams),
-      query(`SELECT COUNT(*)::int as total, COUNT(*) FILTER (WHERE has_1080p AND has_480p)::int as completed, COUNT(*) FILTER (WHERE failed_attempts > 0 OR processing_error IS NOT NULL)::int as failed FROM media_files WHERE is_staged = true AND mime_type LIKE 'image/%'${filterClause}`, filterParams),
+      query(`SELECT COUNT(*)::int as total, COUNT(*) FILTER (WHERE has_1080p AND has_thumbnail)::int as completed, COUNT(*) FILTER (WHERE failed_attempts > 0 OR processing_error IS NOT NULL)::int as failed FROM media_files WHERE is_staged = true AND mime_type LIKE 'image/%'${filterClause}`, filterParams),
       query(`SELECT COUNT(*)::int as total, COUNT(clip_embedding)::int as completed FROM media_files WHERE is_staged = true AND mime_type LIKE 'image/%'${filterClause}`, filterParams),
       query(`SELECT id, folder_path, file_name, mime_type, size_bytes, failed_attempts, processing_error, updated_at 
              FROM media_files 
@@ -729,7 +741,7 @@ export class FastUpService {
              ORDER BY created_at DESC 
              LIMIT 20`, filterParams).catch(() => ({ rows: [] })),
       query(`SELECT id, folder_path, file_name, mime_type, size_bytes,
-                    has_1080p, has_480p, blurhash, failed_attempts, processing_error, created_at 
+                    has_1080p, has_thumbnail, blurhash, failed_attempts, processing_error, created_at 
              FROM media_files 
              WHERE is_staged = true${filterClause} 
              ORDER BY created_at DESC 
@@ -740,7 +752,7 @@ export class FastUpService {
           COUNT(*)::int as file_count,
           COALESCE(SUM(size_bytes), 0)::bigint as total_bytes,
           COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours')::int as uploads_24h,
-          COUNT(*) FILTER (WHERE has_1080p AND has_480p)::int as completed_thumbs,
+          COUNT(*) FILTER (WHERE has_1080p AND has_thumbnail)::int as completed_thumbs,
           COUNT(*) FILTER (WHERE exif_json IS NOT NULL)::int as completed_exif,
           COUNT(*) FILTER (WHERE clip_embedding IS NOT NULL)::int as completed_ai,
           COUNT(*) FILTER (WHERE failed_attempts > 0 OR processing_error IS NOT NULL)::int as failed_count,
@@ -880,7 +892,7 @@ export class FastUpService {
         if (r.failed_attempts > 0 || r.processing_error) {
           status = 'failed';
           statusLabel = r.processing_error || 'Processing Failed';
-        } else if (r.has_1080p && r.has_480p) {
+        } else if (r.has_1080p && r.has_thumbnail) {
           status = 'completed';
           statusLabel = 'Transferred & Processed';
         }
@@ -1331,26 +1343,90 @@ export class FastUpService {
   }
 
   /**
+   * Starts a purge job and returns immediately. Progress is polled via getPurgeProgress.
+   */
+  static async startPurgeStaging(sessionId: string) {
+    const safeId = sanitizeSessionId(sessionId);
+    if (!safeId) {
+      throw new Error('Valid sessionId is required');
+    }
+
+    const existing = FastUpService.purgeJobs.get(safeId);
+    if (existing && existing.status === 'running') {
+      return { jobId: safeId, alreadyRunning: true };
+    }
+
+    const job: PurgeJob = {
+      sessionId: safeId,
+      status: 'running',
+      phase: 'preparing',
+      total: 0,
+      processed: 0,
+      deletedCount: 0,
+      error: null,
+      startedAt: Date.now()
+    };
+    FastUpService.purgeJobs.set(safeId, job);
+
+    // Run async; do not await
+    FastUpService.purgeStaging(safeId).catch((err: any) => {
+      job.status = 'failed';
+      job.error = err?.message || 'Purge failed';
+    });
+
+    return { jobId: safeId, alreadyRunning: false };
+  }
+
+  static getPurgeProgress(sessionId: string) {
+    const safeId = sanitizeSessionId(sessionId);
+    if (!safeId) {
+      throw new Error('Valid sessionId is required');
+    }
+    const job = FastUpService.purgeJobs.get(safeId);
+    if (!job) {
+      return null;
+    }
+    const pct = job.total > 0 ? Math.min(100, Math.round((job.processed / job.total) * 100)) : 0;
+    return {
+      sessionId: safeId,
+      status: job.status,
+      phase: job.phase,
+      total: job.total,
+      processed: job.processed,
+      percent: job.status === 'done' ? 100 : pct,
+      deletedCount: job.deletedCount,
+      error: job.error,
+      elapsedMs: Date.now() - job.startedAt
+    };
+  }
+
+  /**
    * Purges the staging volume files and unlinks DB records for a completed session.
+   * Runs as a tracked job with progress phases for UI polling.
    */
   static async purgeStaging(sessionId: string) {
     const safeId = sanitizeSessionId(sessionId);
     if (!safeId) {
       throw new Error('Valid sessionId is required');
     }
+    const job = FastUpService.purgeJobs.get(safeId) || null;
 
     const sessionDir = path.join(STAGING_ROOT, safeId);
 
     // 1. Get all staging files belonging to this session
     const filesRes = await query(
-      `SELECT id, file_name FROM media_files 
+      `SELECT id, file_name FROM media_files
        WHERE (folder_path = $1 OR folder_path LIKE $2) AND is_staged = true`,
       [safeId, `${safeId}/%`]
     );
 
     const deletedCount = filesRes.rows.length;
+    if (job) {
+      job.total = Math.max(deletedCount, 1);
+      job.phase = 'thumbnails';
+    }
 
-    // 2. Remove cached thumbnails
+    // 2. Remove cached thumbnails (progress reported per file)
     const dir1080 = path.join(CACHE_ROOT, '1080p');
     const dir480 = path.join(CACHE_ROOT, '480p');
     const dirWm = path.join(CACHE_ROOT, 'watermark_previews');
@@ -1371,35 +1447,56 @@ export class FastUpService {
       }
     } catch {}
 
-    await Promise.all(filesRes.rows.map(async (f) => {
-      const id = f.id;
-      await fs.promises.unlink(path.join(dir1080, `${id}.webp`)).catch(() => {});
-      await fs.promises.unlink(path.join(dir480, `${id}.webp`)).catch(() => {});
-      const wmMatches = wmFilesById.get(id);
-      if (wmMatches) {
-        await Promise.all(wmMatches.map(wmF => fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {})));
+    const CONCURRENCY = 20;
+    let cursor = 0;
+    const rows = filesRes.rows;
+    const worker = async () => {
+      while (true) {
+        const idx = cursor++;
+        if (idx >= rows.length) return;
+        const id = rows[idx].id;
+        await fs.promises.unlink(path.join(dir1080, `${id}.webp`)).catch(() => {});
+        await fs.promises.unlink(path.join(dir480, `${id}.webp`)).catch(() => {});
+        const wmMatches = wmFilesById.get(id);
+        if (wmMatches) {
+          await Promise.all(wmMatches.map(wmF => fs.promises.unlink(path.join(dirWm, wmF)).catch(() => {})));
+        }
+        if (job) job.processed = idx + 1;
       }
-    }));
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(rows.length, 1)) }, worker));
 
     // 3. Remove DB records
+    if (job) job.phase = 'database';
     await query(
-      `DELETE FROM media_files 
+      `DELETE FROM media_files
        WHERE (folder_path = $1 OR folder_path LIKE $2) AND is_staged = true`,
       [safeId, `${safeId}/%`]
     );
 
     // 4. Remove physical directory from STAGING_ROOT
+    if (job) job.phase = 'directory';
     if (fs.existsSync(sessionDir)) {
       await fs.promises.rm(sessionDir, { recursive: true, force: true });
     }
 
     // 5. Invalidate caches
+    if (job) job.phase = 'caches';
     invalidateShareCache();
     try {
       await deleteKeysByPattern('folder_dirs_v2:*');
       await deleteKeysByPattern('share:dirs:*');
       await redis.del('cache:staging:folders');
     } catch {}
+
+    if (job) {
+      job.processed = job.total;
+      job.status = 'done';
+      job.phase = 'complete';
+      job.deletedCount = deletedCount;
+      // Clean up job entry after a grace period so clients can read the final state
+      setTimeout(() => FastUpService.purgeJobs.delete(safeId), 30_000).unref?.();
+    }
 
     return {
       deletedCount,

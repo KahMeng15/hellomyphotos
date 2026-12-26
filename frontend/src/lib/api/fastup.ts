@@ -269,12 +269,34 @@ export async function toggleHideStagingSession(sessionId: string, hide: boolean)
 
 export async function purgeStagingSession(sessionId: string) {
   const res = await fetch(`${API_BASE}/api/admin/fastup/sessions/${encodeURIComponent(sessionId)}/purge`, {
-    method: 'DELETE',
+    method: 'POST',
     headers: getAuthHeaders(),
     credentials: 'include'
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to purge staging volume');
+  return data;
+}
+
+export interface PurgeProgress {
+  sessionId: string;
+  status: 'running' | 'done' | 'failed';
+  phase: 'preparing' | 'thumbnails' | 'database' | 'directory' | 'caches' | 'complete';
+  total: number;
+  processed: number;
+  percent: number;
+  deletedCount: number;
+  error: string | null;
+  elapsedMs: number;
+}
+
+export async function getPurgeProgress(sessionId: string): Promise<PurgeProgress> {
+  const res = await fetch(`${API_BASE}/api/admin/fastup/sessions/${encodeURIComponent(sessionId)}/purge/progress`, {
+    headers: getAuthHeaders(),
+    credentials: 'include'
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch purge progress');
   return data;
 }
 

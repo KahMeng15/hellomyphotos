@@ -12,7 +12,7 @@ CREATE TABLE media_files (
     blurhash TEXT,
     exif_json JSONB,
     has_1080p BOOLEAN DEFAULT false,
-    has_480p BOOLEAN DEFAULT false,
+    has_thumbnail BOOLEAN DEFAULT false,
     is_transcoded BOOLEAN DEFAULT false,
     transcoded_mp4_path TEXT,
     transcoded_webm_path TEXT,

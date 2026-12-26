@@ -381,14 +381,31 @@ export async function fastupRoutes(fastify: FastifyInstance) {
     });
 
     /**
-     * DELETE /api/admin/fastup/sessions/:sessionId/purge
-     * Purge staging files and unlinks DB records for completed event session.
+     * POST /api/admin/fastup/sessions/:sessionId/purge
+     * Starts an async purge job; poll GET .../purge/progress for progress.
      */
-    adminScope.delete<{ Params: { sessionId: string } }>('/api/admin/fastup/sessions/:sessionId/purge', async (request, reply) => {
+    adminScope.post<{ Params: { sessionId: string } }>('/api/admin/fastup/sessions/:sessionId/purge', async (request, reply) => {
       const { sessionId } = request.params;
       try {
-        const res = await FastUpService.purgeStaging(sessionId);
+        const res = await FastUpService.startPurgeStaging(sessionId);
         return reply.send(res);
+      } catch (err: any) {
+        return reply.status(400).send({ error: err.message });
+      }
+    });
+
+    /**
+     * GET /api/admin/fastup/sessions/:sessionId/purge/progress
+     * Poll purge job progress for the UI progress bar.
+     */
+    adminScope.get<{ Params: { sessionId: string } }>('/api/admin/fastup/sessions/:sessionId/purge/progress', async (request, reply) => {
+      const { sessionId } = request.params;
+      try {
+        const progress = FastUpService.getPurgeProgress(sessionId);
+        if (!progress) {
+          return reply.status(404).send({ error: 'No purge job found for this session' });
+        }
+        return reply.send(progress);
       } catch (err: any) {
         return reply.status(400).send({ error: err.message });
       }
