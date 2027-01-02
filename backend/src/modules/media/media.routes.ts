@@ -8,6 +8,7 @@ import { query } from '../../config/db';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { WatermarkService } from './watermark.service';
 import { CacheTrackerService } from './cacheTracker.service';
+import { ArchiveCacheService } from './archiveCache.service';
 
 const defaultCacheDir = fs.existsSync('/app/cache') ? '/app/cache' : path.resolve(process.cwd(), '../volumes/cache_rw');
 const CACHE_ROOT = path.resolve(process.env.CACHE_ROOT || defaultCacheDir);
@@ -379,9 +380,13 @@ export async function mediaRoutes(fastify: FastifyInstance) {
     const isExplicitDownload = download === '1' || download === 'true';
 
     if (isVideo && !isExplicitDownload && file.is_transcoded) {
-      // Pick the best transcoded file available
+      // Pick the best transcoded file available: hot cache first, then the
+      // archive tier (NAS), then fall back to the original below.
       const mp4Path: string | null = file.transcoded_mp4_path;
-      const servePath = mp4Path && fs.existsSync(mp4Path) ? mp4Path : null;
+      const hotPath = mp4Path && mp4Path.startsWith(CACHE_ROOT) && fs.existsSync(mp4Path) ? mp4Path : null;
+      const mediaId = mp4Path ? path.basename(mp4Path).replace(/\.mp4$/, '') : id;
+      const archivePath = hotPath ? null : await ArchiveCacheService.getTranscodePath('mp4', mediaId);
+      const servePath = hotPath || archivePath;
 
       if (servePath) {
         const stat = fs.statSync(servePath);
@@ -489,6 +494,12 @@ export async function mediaRoutes(fastify: FastifyInstance) {
       // Delete corrupted files
       if (file.transcoded_mp4_path) CacheTrackerService.unlinkFileSync(file.transcoded_mp4_path);
       if (file.transcoded_webm_path) CacheTrackerService.unlinkFileSync(file.transcoded_webm_path);
+
+      // Delete archive copies too, so a stale archived transcode can never
+      // shadow the fresh one once it is re-generated.
+      const repairId = path.basename(file.transcoded_mp4_path).replace(/\.mp4$/, '');
+      await ArchiveCacheService.deleteTranscode('mp4', repairId);
+      await ArchiveCacheService.deleteTranscode('webm', repairId);
       
       // Re-queue
       const { videoQueue } = await import('../../queue/videoQueue');

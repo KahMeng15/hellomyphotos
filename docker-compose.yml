@@ -43,6 +43,7 @@ services:
     volumes:
       - ./volumes/media_ro:/app/media:ro
       - ./volumes/cache_rw:/app/cache:rw
+      - ./volumes/cache_archive_rq:/app/cache_archive:rw
       - ./volumes/staging_rw:/app/staging:rw
       - ./volumes/geoip:/app/geoip:rw
       - ./volumes/backups:/app/backups:rw
@@ -77,6 +78,7 @@ services:
     volumes:
       - ./volumes/media_ro:/app/media:ro
       - ./volumes/cache_rw:/app/cache:rw
+      - "/mnt/kahmeng/ServerApps/hellomyphotos Video Cache:/app/cache_archive:rw"
       - ./volumes/staging_rw:/app/staging:rw
       - ./volumes/geoip:/app/geoip:rw
     group_add:

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import sharp from 'sharp';
 import { CacheTrackerService } from './cacheTracker.service';
+import { ArchiveCacheService } from './archiveCache.service';
 import ffmpeg from 'fluent-ffmpeg';
 import { encode } from 'blurhash';
 import { query } from '../../config/db';
@@ -229,6 +230,12 @@ export class VideoService {
           `UPDATE media_files SET is_transcoded = $1, transcoded_mp4_path = $2, transcoded_webm_path = $3, updated_at = NOW() WHERE id = $4`,
           [isTranscoded, isTranscoded ? mp4Out : null, isTranscoded ? webmOut : null, mediaId]
         );
+        // Write-through to the archive tier (NAS). Fire-and-forget: failures
+        // are logged inside and left for the host-side reconciler to retry.
+        if (isTranscoded) {
+          ArchiveCacheService.copyToArchive('mp4', mediaId).catch(() => {});
+          ArchiveCacheService.copyToArchive('webm', mediaId).catch(() => {});
+        }
       } catch (err: any) {
         console.warn(`[VideoService] Transcoding failed for ${fullPath}:`, err.message);
         // Record the failure in the DB so it's operator-visible and the row
